@@ -509,8 +509,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) M.pau
 
 let prev = performance.now(), slow = 0, n = 0;
 function loop(now) {
-  requestAnimationFrame(loop); if (M.manual) return; if (M.phase === 'menu') warm(); const raw = (now - prev) / 1000; prev = now; M.frame(Math.min(raw, 0.05));
+  requestAnimationFrame(loop); if (M.manual) return; const busy = M.phase === 'menu' && warm() > 0; const raw = (now - prev) / 1000; prev = now; M.frame(Math.min(raw, 0.05));
   // Lower the resolution a step if the computer can't keep up.
+  if (busy) { slow = n = 0; return; } // still sculpting the players, so these frames don't count
   slow += raw; if (++n === 90) { if (slow / n > 0.024 && slow / n < 0.5 && M.dpr > 0.8) { M.dpr = Math.max(0.75, M.dpr * 0.82); M.resize(); } slow = n = 0; }
 }
 requestAnimationFrame(loop);
