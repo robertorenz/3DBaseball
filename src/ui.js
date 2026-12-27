@@ -1,5 +1,5 @@
 // Everything drawn with HTML: scoreboard, prompts, menus and modals.
-import { TEAMS, LEVELS, PITCHES, PITCH_KEYS, BASES, makeRoster } from './config.js';
+import { TEAMS, LEVELS, PITCHES, PITCH_KEYS, BASES, feet, makeRoster } from './config.js';
 import { runnerXZ } from './play.js';
 import { fatigue } from './duel.js';
 
@@ -7,6 +7,8 @@ const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const hud = $('#hud');
 const ORD = ['', '1st', '2nd', '3rd']; export const ord = (n) => ORD[n] || n + 'th';
+
+const size = (p) => `${esc(feet(p))}, ${p.wt} lb`;
 
 export const ui = {
   show(on) { hud.hidden = !on; },
@@ -41,8 +43,8 @@ export const ui = {
   duel(g) {
     const b = g.batter, p = g.pitcher, s = b.st, left = Math.round((1 - fatigue(p)) * 100);
     const d = $('#duel'); d.style.setProperty('--trim', g.bat.info.trim);
-    d.innerHTML = `<p><small>At bat</small><b>${esc(b.name)}<em>bats ${b.bats === 'L' ? 'left' : 'right'}${s.ab ? `, ${s.h} for ${s.ab}` : ''}</em></b></p>
-      <p><small>Pitching</small><b>${esc(p.name)}<em>${p.pitches} pitches</em></b><span class="tank"><i style="width:${left}%"></i></span></p>`;
+    d.innerHTML = `<p><small>At bat</small><b>${esc(b.name)}<em>bats ${b.bats === 'L' ? 'left' : 'right'}${s.ab ? `, ${s.h} for ${s.ab}` : ''}</em></b><span class="size">${size(b)}</span></p>
+      <p><small>Pitching</small><b>${esc(p.name)}<em>${p.pitches} pitches</em></b><span class="size">${size(p)}</span><span class="tank"><i style="width:${left}%"></i></span></p>`;
   },
   pitches(cur, pick) {
     const el = $('#pitches');
@@ -84,17 +86,17 @@ export const ui = {
       <h3>${esc(T.info.name)} pitching</h3><div class="scroll"><table><thead><tr><th></th><th>IP</th><th>H</th><th>R</th><th>BB</th><th>K</th><th>Pitches</th></tr></thead><tbody>${pit}</tbody></table></div>`;
   },
   bullpen(team, pick, cancel) {
-    this.modal('Bullpen', `<p>A tired pitcher loses speed and control. Once a pitcher leaves, they can't come back.</p><div class="pens">${team.pitchers.map((p, i) => `<button type="button" data-p="${i}"${p.used ? ' disabled' : ''}><span>${esc(p.name)}<br><small>${i === team.pi ? 'Pitching now' : p.used ? 'Already used' : p.role}</small></span><small>${Math.round(p.velo)} mph</small><small>Control ${Math.round(p.control * 100)}</small></button>`).join('')}</div>`, [['Keep current pitcher', cancel]]);
+    this.modal('Bullpen', `<p>A tired pitcher loses speed and control. Once a pitcher leaves, they can't come back.</p><div class="pens">${team.pitchers.map((p, i) => `<button type="button" data-p="${i}"${p.used ? ' disabled' : ''}><span>${esc(p.name)}<br><small>${i === team.pi ? 'Pitching now' : p.used ? 'Already used' : p.role}, ${size(p)}</small></span><small>${Math.round(p.velo)} mph</small><small>Control ${Math.round(p.control * 100)}</small></button>`).join('')}</div>`, [['Keep current pitcher', cancel]]);
     $('.pens').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) pick(+b.dataset.p); };
   },
 
   // ---- Title screen --------------------------------------------------------
-  menu(prefs, start) {
+  menu(prefs, start, changed) {
     const cards = TEAMS.map((t) => { const r = makeRoster(t), avg = (k) => Math.round((r.lineup.reduce((s, p) => s + p[k], 0) / 9) * 100); return { t, c: avg('contact'), p: avg('power'), s: avg('speed'), h: Math.round(r.pitchers.reduce((s, p) => s + p.control + p.stuff, 0) / 8 * 100) }; });
     const draw = (id, key, who) => { const { t, c, p, s, h } = cards[prefs[key]], el = $(id);
       el.innerHTML = `<button type="button" data-d="-1" aria-label="Previous team, ${who}">‹</button><div class="t" style="--main:${t.main};--trim:${t.trim}"><span class="who">${who}: ${t.city}</span><span class="n">${t.name}</span><span class="stat"><span>Contact ${c}</span><span>Power ${p}</span><span>Speed ${s}</span><span>Pitching ${h}</span></span></div><button type="button" data-d="1" aria-label="Next team, ${who}">›</button>`; };
     const all = () => { const two = prefs.mode === 'versus'; draw('#pick-you', 'you', two ? 'Player 1' : 'You'); draw('#pick-cpu', 'cpu', two ? 'Player 2' : 'Computer'); $('#side-label').textContent = two ? 'Player 1 starts by' : 'You start by'; $('#level-note').textContent = two ? `${LEVELS[prefs.level].note}. One screen: the hitter uses the mouse, the pitcher uses the keyboard.` : LEVELS[prefs.level].note + '.'; };
-    const cycle = (id, key, other) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const d = +b.dataset.d; do prefs[key] = (prefs[key] + d + 6) % 6; while (prefs[key] === prefs[other]); all(); $(`${id} [data-d="${d}"]`).focus(); });
+    const cycle = (id, key, other) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const d = +b.dataset.d; do prefs[key] = (prefs[key] + d + 6) % 6; while (prefs[key] === prefs[other]); all(); changed(); $(`${id} [data-d="${d}"]`).focus(); });
     cycle('#pick-you', 'you', 'cpu'); cycle('#pick-cpu', 'cpu', 'you');
     const seg = (id, key, opts) => { $(id).innerHTML = opts.map(([v, l]) => `<input type="radio" name="${key}" id="${key}-${v}" value="${v}"${String(prefs[key]) === String(v) ? ' checked' : ''}><label for="${key}-${v}">${l}</label>`).join(''); $(id).addEventListener('change', (e) => { prefs[key] = typeof opts[0][0] === 'number' ? +e.target.value : e.target.value; all(); }); };
     seg('#opt-mode', 'mode', [['solo', '1 player'], ['versus', '2 players']]); seg('#opt-level', 'level', Object.entries(LEVELS).map(([k, v]) => [k, v.name])); seg('#opt-innings', 'innings', [[3, '3'], [6, '6'], [9, '9']]); seg('#opt-side', 'side', [['bat', 'Hitting'], ['pitch', 'Pitching']]);

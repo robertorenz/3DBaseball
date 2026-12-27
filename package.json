@@ -1,6 +1,6 @@
 {
   "name": "full-count",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Full Count: a 3D baseball game for one or two players",
   "type": "module",
   "private": true,

@@ -78,6 +78,7 @@ legend { padding: 0 0 5px; font-size: 15px; color: var(--dim); }
 #duel p + p { margin-top: 5px; }
 #duel small { font-size: 14px; color: var(--dim); }
 #duel b { font: 700 21px/1.1 var(--num); } #duel em { font-style: normal; font-size: 14px; color: var(--dim); margin-left: 6px; }
+#duel .size { grid-column: 2; font-size: 15px; line-height: 1.15; color: var(--dim); margin-top: -5px; }
 #duel .tank { grid-column: 2; height: 5px; background: var(--deep); margin-top: 3px; } #duel .tank i { display: block; height: 100%; background: var(--ball); }
 #call { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .25s; width: min(92vw, 900px); }
 #call.on { opacity: 1; }
@@ -146,7 +147,7 @@ thead th { color: var(--dim); font-weight: 600; } tbody tr { border-top: 1px sol
 @media (max-width: 760px) {
   #bug { left: 10px; top: 10px; } #bug .team { height: 36px; grid-template-columns: 7px 50px 40px; } #bug .team span { font-size: 22px; line-height: 36px; } #bug .team b { font-size: 27px; line-height: 36px; }
   #bug .diamond { width: 60px; height: 60px; } .corner { right: 10px; top: 10px; }
-  #duel { left: 10px; bottom: 10px; padding: 7px 10px; max-width: 190px; } #duel p { grid-template-columns: 1fr; gap: 0; } #duel small, #duel em { display: none; } #duel .tank { grid-column: 1; } #duel b { font-size: 18px; }
+  #duel { left: 10px; bottom: 10px; padding: 7px 10px; max-width: 190px; } #duel p { grid-template-columns: 1fr; gap: 0; } #duel small, #duel em, #duel .size { display: none; } #duel .tank { grid-column: 1; } #duel b { font-size: 18px; }
   #hint { display: none; } #read { right: 10px; bottom: auto; top: 70px; }
   #pitches { bottom: 84px; left: 10px; right: 138px; transform: none; flex-wrap: wrap; } #pitches button { min-width: 0; flex: 1 1 30%; padding: 8px 4px; font-size: 15px; } #pitches small { display: none; }
   #meter { bottom: 230px; } #throws { right: 14px; bottom: 20px; } #running { right: 10px; bottom: 10px; flex-direction: column; } #running kbd { display: none; } #touch-act { right: 10px; bottom: 20px; }

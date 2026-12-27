@@ -67,12 +67,12 @@ export const LEVELS = {
 };
 
 export const TEAMS = [
-  { id: 'gulls', city: 'Harbor City', name: 'Gulls', abbr: 'HAR', main: '#17395c', trim: '#7fbcd9', seed: 11 },
-  { id: 'forgers', city: 'Iron Valley', name: 'Forgers', abbr: 'IRV', main: '#a8242c', trim: '#2c3136', seed: 23 },
-  { id: 'rangers', city: 'Redwood', name: 'Rangers', abbr: 'RED', main: '#1d5a41', trim: '#e2b33c', seed: 37 },
-  { id: 'runners', city: 'Mesa', name: 'Roadrunners', abbr: 'MES', main: '#cf5a1b', trim: '#1b5f68', seed: 41 },
-  { id: 'captains', city: 'Lakeshore', name: 'Captains', abbr: 'LAK', main: '#1c55a8', trim: '#d8343a', seed: 59 },
-  { id: 'bison', city: 'Prairie', name: 'Bison', abbr: 'PRA', main: '#57381f', trim: '#e9c98b', seed: 67 },
+  { id: 'gulls', city: 'Harbor City', name: 'Gulls', abbr: 'HAR', main: '#17395c', trim: '#7fbcd9', seed: 11, kit: { pin: 1, bill: 'main' } },
+  { id: 'forgers', city: 'Iron Valley', name: 'Forgers', abbr: 'IRV', main: '#a8242c', trim: '#2c3136', seed: 23, kit: { raglan: 1, bill: 'trim' } },
+  { id: 'rangers', city: 'Redwood', name: 'Rangers', abbr: 'RED', main: '#1d5a41', trim: '#e2b33c', seed: 37, kit: { piping: 1, stripe: 1, bill: 'trim' } },
+  { id: 'runners', city: 'Mesa', name: 'Roadrunners', abbr: 'MES', main: '#cf5a1b', trim: '#1b5f68', seed: 41, kit: { stripe: 1, bill: 'trim' } },
+  { id: 'captains', city: 'Lakeshore', name: 'Captains', abbr: 'LAK', main: '#1c55a8', trim: '#d8343a', seed: 59, kit: { piping: 1, bill: 'trim', rim: '#f4f1e6' } },
+  { id: 'bison', city: 'Prairie', name: 'Bison', abbr: 'PRA', main: '#57381f', trim: '#e9c98b', seed: 67, kit: { pin: 1, raglan: 1, bill: 'main' } },
 ];
 
 export function makeRng(seed) {
@@ -92,6 +92,31 @@ export const lerp = (a, b, k) => a + (b - a) * k;
 const FIRST = 'ABCDEFGHIJKLMNORSTVW';
 const LAST = ['Alvarez', 'Whitaker', 'Okafor', 'Tanaka', 'Brennan', 'Castillo', 'Dubois', 'Ferreira', 'Grady', 'Holloway', 'Ibarra', 'Jennings', 'Kowalski', 'Lindqvist', 'Marsh', 'Navarro', 'Oduya', 'Pruitt', 'Quintero', 'Rosario', 'Sandoval', 'Thibault', 'Underhill', 'Vasquez', 'Weller', 'Yoon', 'Zamora', 'Ashby', 'Beltran', 'Crowder', 'Delgado', 'Eastman', 'Fontaine', 'Guerrero', 'Hatcher', 'Ishikawa', 'Joyner', 'Keane', 'Lockhart', 'Moreau', 'Nettles', 'Ortega', 'Pike', 'Radcliffe', 'Salcedo', 'Tovar', 'Urbina', 'Vance', 'Winslow', 'Yates', 'Barros', 'Cobb', 'Dorsey', 'Escobar', 'Finch', 'Gaines', 'Hobbs', 'Irvin', 'Jarvis', 'Kemp', 'Lugo', 'Mercer', 'Nakamura', 'Osborne', 'Polk', 'Reyes', 'Stroud', 'Tavares', 'Vidal', 'Wynn', 'Acosta', 'Boone', 'Cruz', 'Drummond', 'Ellis', 'Fuentes', 'Garrett', 'Hidalgo'];
 const SKIN = ['#f0c8a4', '#d9a273', '#b97a4c', '#8d5a36', '#5f3b25', '#e4b58c'];
+
+
+// Typical height in inches by position, before the player's own ratings.
+const TALL = { P: 75, C: 72, '1B': 75.5, '2B': 69.5, SS: 71.5, '3B': 73.5, LF: 73.5, CF: 71.5, RF: 74, DH: 75 };
+const DARK = ['#17110d', '#1d1510', '#2a1b12'], FAIR = ['#2a1b12', '#4a2f1b', '#6d4526', '#94683a', '#6e3a1e', '#1d1510'];
+const pickOf = (rng, list) => list[Math.floor(rng() * list.length)];
+// Size and looks. Ratings decide the build: power adds height and weight, speed
+// takes weight off. Uses its own random numbers so rosters stay the same.
+export function physique(p, rng) {
+  const power = p.power ?? 0.5, big = (power - 0.5) * 2, slow = (0.5 - p.speed) * 2, arm = p.pos === 'P';
+  const ht = Math.round(clamp(TALL[p.pos] + big * 1.4 + (arm ? 0 : slow * 0.8) + gauss(rng) * (arm ? 2.1 : 1.5), 66, 80));
+  const mass = clamp(25.4 + (arm ? 0 : big * 2.8 + slow * 3) + (p.pos === 'C' ? 1.6 : 0) + gauss(rng) * (arm ? 3 : 1.9), 21.8, 36);
+  const soft = clamp((mass - 25.4) / 9 + (arm ? 0.08 : slow * 0.2) + gauss(rng) * 0.2, 0, 1);
+  const dark = ['#8d5a36', '#5f3b25', '#b97a4c'].includes(p.skin), r = rng(), h = rng();
+  return {
+    ht, wt: Math.round((mass * ht * ht) / 703 / 5) * 5, soft,
+    look: {
+      hair: r < 0.62 ? 'short' : r < 0.8 ? 'full' : r < 0.93 ? (dark ? 'locs' : 'long') : 'bald', hairColor: pickOf(rng, dark ? DARK : FAIR),
+      beard: h < 0.24 ? 'full' : h < 0.4 ? 'goatee' : h < 0.5 ? 'mustache' : null, stubble: rng() * (h < 0.5 ? 0.6 : 0.9),
+      socks: rng() < 0.42, sleeves: rng() < 0.36, band: rng() < 0.3, black: rng() < 0.28, gloves: pickOf(rng, ['main', 'main', '#ece8dc', '#1b1d20', null]), bat: pickOf(rng, ['ash', 'maple', 'black', 'half']), shoe: pickOf(rng, ['main', 'main', '#1b1d20', '#ece9df']), mitt: pickOf(rng, ['#8a4b22', '#a5642e', '#5b3118', '#2a2320', '#b98146']),
+      face: { jaw: gauss(rng) * 0.07 + (mass - 26) * 0.008, long: gauss(rng) * 0.12, nose: gauss(rng) * 0.09 },
+    },
+  };
+}
+export const feet = (p) => `${Math.floor(p.ht / 12)}'${p.ht % 12}"`;
 
 // Builds a fixed roster from the team's seed: nine hitters and four pitchers.
 export function makeRoster(team) {
@@ -118,5 +143,6 @@ export function makeRoster(team) {
     stamina: i === 0 ? 85 + r(0, 20) : 28 + r(0, 14), speed: .3, glove: .6, arm: .7,
     pitches: 0, used: i === 0, st: { k: 0, bb: 0, h: 0, er: 0, outs: 0 },
   }));
+  for (const p of [...lineup, ...pitchers]) Object.assign(p, physique(p, makeRng(team.seed * 104729 + p.num * 613)));
   return { lineup, pitchers };
 }
