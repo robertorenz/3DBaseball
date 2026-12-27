@@ -47,6 +47,10 @@ export class Game {
     if (kind === 'hbp') return { type: 'hbp', ...this.free() };
     if (kind === 'foul') { if (this.strikes < 2) this.strikes++; return { type: 'foul' }; }
     if (++this.strikes < 3) return { type: 'strike', kind };
+    return this.fan(kind);
+  }
+  fan(kind) {
+    const b = this.batter;
     b.st.ab++; b.st.k++; this.pitcher.st.k++; this.pitcher.st.outs++;
     this.outs++; this.nextBatter(); this.checkEnd();
     return { type: 'strikeout', kind, batter: b };
@@ -63,7 +67,11 @@ export class Game {
   // Applies the result of a finished live play (see Play.finish).
   play(res) {
     this.pitcher.pitches++;
-    if (res.kind === 'foul') { if (this.strikes < 2) this.strikes++; return; }
+    if (res.kind === 'foul') { // a foul bunt counts even with two strikes
+      if (this.strikes === 2 && res.bunt) return this.fan('bunt');
+      if (this.strikes < 2) this.strikes++;
+      return null;
+    }
     const b = this.batter;
     const rbi = res.kind !== 'error' && res.kind !== 'doubleplay';
     // A walk-off ends when the winning run scores, except on a home run.
@@ -71,13 +79,21 @@ export class Game {
       if (this.walkOff() && res.kind !== 'homer') break;
       this.score1(r, rbi);
     }
-    const sac = res.caught && res.runs.length > 0;
+    const sac = res.sac || (res.caught && res.runs.length > 0);
     if (!sac) b.st.ab++;
     if (res.hit) { b.st.h++; this.hits[this.half]++; this.pitcher.st.h++; if (res.hit === 4) b.st.hr++; }
     if (res.errors) this.errors[1 - this.half] += res.errors;
     this.outs += res.outs; this.pitcher.st.outs += res.outs;
     this.bases = res.bases;
     this.nextBatter(); this.checkEnd();
+  }
+  // A steal attempt: runners move but the batter stays up.
+  steal(res) {
+    for (const s of res.steals) s.out ? s.player.st.cs++ : s.to > s.from && s.player.st.sb++;
+    for (const r of res.runs) { if (this.walkOff()) break; this.score1(r, false); }
+    this.errors[1 - this.half] += res.errors;
+    this.outs += res.outs; this.pitcher.st.outs += res.outs; this.bases = res.bases;
+    this.checkEnd();
   }
   walkOff() { return this.half === 1 && this.inning >= this.innings && this.score[1] > this.score[0]; }
   checkEnd() {

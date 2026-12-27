@@ -120,10 +120,18 @@ export const POSES = {
   umpire: pose({ hip: [0, 2.5, -0.3], lean: 0.62, head: [0, -0.45], hr: [-0.62, 1.85, 0.55], hl: [0.62, 1.85, 0.55], fr: [-0.8, 0.22, 0], fl: [0.8, 0.22, 0.2], feet: [-0.4, 0.4] }),
   stance: pose({ hip: [-0.12, 2.72, -0.05], lean: 0.24, yaw: -0.38, hipYaw: -0.1, head: [1.35, 0.05], grip: [-0.72, 4.35, 0.55], bat: [-0.35, 0.9, -0.28], fr: [-0.95, 0.22, 0], fl: [0.95, 0.22, 0.1], feet: [-0.05, 0.5] }),
   load: pose({ hip: [-0.36, 2.7, -0.05], lean: 0.24, yaw: -0.62, hipYaw: -0.28, head: [1.6, 0.05], grip: [-1.0, 4.45, 0.35], bat: [-0.2, 0.9, 0.1], fr: [-0.95, 0.22, 0], fl: [0.7, 0.5, 0.15], feet: [-0.05, 0.4] }),
+  bunt: pose({ hip: [0.1, 2.45, 0.1], lean: 0.3, yaw: 0.95, hipYaw: 0.5, head: [0.4, 0.05], hl: [0.75, 3.2, 1.0], hr: [0.75, 3.3, 2.1], bat: [0, 0.1, 1], fr: [-0.7, 0.22, -0.1], fl: [0.95, 0.22, 0.3], feet: [0.6, 0.9] }),
   set: pose({ hip: [0, 3.05, 0], hipYaw: -0.5, yaw: -0.55, head: [0.5, -0.05], hr: [-0.42, 3.95, 0.62], hl: [-0.3, 3.95, 0.72], fr: [-0.1, 0.22, 0], fl: [0.35, 0.22, 0.5], feet: [-1.1, -0.4] }),
   joy: pose({ hr: [-0.9, 6.3, 0.2], hl: [0.9, 6.3, 0.2], head: [0, 0.25], lean: -0.05 }),
 };
 const P = POSES;
+// Squared to bunt with the barrel at bl, in the batter's local space.
+export function holdBunt(bl) {
+  const y = Math.max(1.5, Math.min(4.6, bl.y)), z = Math.max(1.7, Math.min(3.5, bl.z)), p = POSES.bunt, low = Math.max(0, 3 - y);
+  p[1] = 2.6 - low * 0.35; p[4] = 0.28 + low * 0.16;
+  p[12] = 0.75; p[13] = y + 0.12; p[14] = z - 1.75; p[9] = 0.75; p[10] = y + 0.02; p[11] = z - 0.75;
+  p[23] = 0.03; p[24] = -0.08; p[25] = 1;
+}
 export const PITCH_RELEASE = 1.15, PITCH_HOLD = 0.5;
 export const CLIPS = {
   pitch: [

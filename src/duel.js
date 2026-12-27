@@ -31,6 +31,19 @@ export function contact({ ball, bat, te, size, batter, power, mph = 92, rng }) {
   return { hit: true, ev, la, spray, d, te, dy, q, traj: launch({ from, ev, la, spray, curve: spray * 0.09 }) };
 }
 
+// A bunt needs no timing: the bat is held out and the ball runs into it.
+// Holding it left of the ball sends the bunt left; under the ball pops it up.
+export const buntSize = (batter, level) => { const s = cursorSize(batter, level, false); return { rx: s.rx * 1.15, ry: s.ry * 0.95 }; };
+export function bunt({ ball, bat, size, batter, mph = 92, rng }) {
+  const dx = (ball.x - bat.x) / size.rx, dy = (ball.y - bat.y) / size.ry, d = Math.hypot(dx, dy);
+  if (d > 1) return { hit: false, d, te: 0, dy, bunt: true };
+  const loose = 1.3 - batter.contact * 0.5; // softer hands keep it fair and short
+  const ev = clamp(22.5 + (mph - 90) * 0.25 + d * 5 + gauss(rng) * 4.5 * loose, 14, 52);
+  const la = clamp(-16 + dy * 34 + gauss(rng) * 11 * loose, -60, 75);
+  const spray = -dx * 62 + gauss(rng) * 18 * loose;
+  return { hit: true, bunt: true, ev, la, spray, d, te: 0, dy, q: 0.12, traj: launch({ from: { x: ball.x, y: Math.max(0.5, ball.y), z: PLATE_Z - 1.2 }, ev, la, spray }) };
+}
+
 // ---- Computer pitcher ------------------------------------------------------
 export function choosePitch({ pitcher, balls, strikes, batter, last, level, rng }) {
   const w = { fastball: 40, sinker: 14, slider: 20, curve: 13, change: 13 };
@@ -69,6 +82,30 @@ export function throwAt({ pitcher, type, x, y, miss, effort = 1, rng }) {
     tx: x + gauss(rng) * s, ty: Math.max(0.15, y + gauss(rng) * s),
     hand: pitcher.throws, stuff: pitcher.stuff * (1 - tired * 0.4),
   };
+}
+
+// ---- Computer manager ------------------------------------------------------
+// Bases the computer's runners will break from on this pitch.
+export function cpuSteal({ g, rng }) {
+  const [a, b, c] = g.bases, lead = g.score[g.half] - g.score[1 - g.half];
+  const fast = (p) => clamp((p.speed - 0.6) / 0.3, 0, 1), calm = Math.abs(lead) > 4 ? 0.15 : 1;
+  if (a && !b && rng() < 0.17 * fast(a) * calm * (g.balls === 3 ? 0.3 : 1)) return [1];
+  if (b && !c && g.outs < 2 && rng() < 0.035 * fast(b) * calm) return a ? [2, 1] : [2];
+  return [];
+}
+// Decided once per batter: 'sac' moves a runner over, 'hit' tries to beat it out.
+export function cpuBuntPlan({ g, rng }) {
+  const b = g.batter, [r1, r2, r3] = g.bases, close = Math.abs(g.score[0] - g.score[1]) <= 2;
+  if (g.outs === 0 && (r1 || r2) && !r3 && close && b.power < 0.5 && rng() < 0.2) return 'sac';
+  if (!r2 && !r3 && g.outs < 2 && b.speed > 0.72 && rng() < 0.05) return 'hit';
+  return null;
+}
+// Where the computer holds the bat, or null when it pulls back.
+export function cpuBunt({ pitch, batter, level, rng }) {
+  const { tx: x, ty: y } = pitch;
+  if (Math.abs(x) > 1.2 || y < 1.15 || y > 3.95) return null;
+  const k = level.cpuBat * (1.25 - batter.contact * 0.4), side = rng() < 0.5 ? -1 : 1;
+  return { ex: side * 0.36 + gauss(rng) * 0.2 * k, ey: 0.03 + gauss(rng) * 0.17 * k };
 }
 
 // ---- Computer batter -------------------------------------------------------

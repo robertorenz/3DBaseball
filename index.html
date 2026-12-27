@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Full Count</title>
-<meta name="claude:search" content="Full Count is a 3D baseball game you play against the computer. You pitch, hit, field and run the bases in a sunlit ballpark with a hand-painted green scoreboard. Pick a team, three difficulty levels and 3, 6 or 9 innings. An arcade sports game, like a simple console baseball title.">
+<meta name="claude:search" content="Full Count is a 3D baseball game for one player against the computer, or two players sharing a screen. You pitch, hit, field and run the bases in a sunlit ballpark with a hand-painted green scoreboard. Pick a team, three difficulty levels and 3, 6 or 9 innings. An arcade sports game, like a simple console baseball title.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Yellowtail&display=swap">
@@ -33,6 +33,7 @@
     <button data-b="2">2</button><button data-b="3">3</button><button data-b="1">1</button><button data-b="4">H</button>
   </section>
   <section id="running" aria-label="Base running"><button data-r="send"><kbd>E</kbd>Send runners</button><button data-r="back"><kbd>Q</kbd>Hold runners</button></section>
+  <section id="signs" aria-label="Signs"><button hidden data-s="steal"><kbd>E</kbd>Steal</button><button data-s="bunt"><kbd>B</kbd>Bunt</button></section>
   <button id="touch-act"></button>
   <p id="hint"></p>
 </div>
@@ -46,9 +47,10 @@
     <div class="pick" id="pick-you"></div>
     <div class="pick" id="pick-cpu"></div>
     <div class="opts">
+      <fieldset><legend>Players</legend><div class="seg" id="opt-mode"></div></fieldset>
+      <fieldset><legend id="side-label">You start by</legend><div class="seg" id="opt-side"></div></fieldset>
       <fieldset><legend>Difficulty</legend><div class="seg" id="opt-level"></div></fieldset>
       <fieldset><legend>Innings</legend><div class="seg" id="opt-innings"></div></fieldset>
-      <fieldset><legend>You start by</legend><div class="seg" id="opt-side"></div></fieldset>
     </div>
     <p class="note" id="level-note"></p>
     <div class="go"><button type="submit" class="primary">Play ball</button><button type="button" id="btn-how">How to play</button></div>

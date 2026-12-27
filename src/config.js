@@ -110,7 +110,7 @@ export function makeRoster(team) {
     ...person(), pos, bats: rng() < 0.36 ? 'L' : 'R', throws: 'R',
     contact: clamp(c + r(-.14, .14), .2, .98), power: clamp(p + r(-.15, .15), .1, 1),
     speed: clamp(s + r(-.12, .12), .05, 1), glove: r(.4, .95), arm: r(.4, .95),
-    st: { ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, k: 0, r: 0 },
+    st: { ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, k: 0, r: 0, sb: 0, cs: 0 },
   }));
   const pitchers = ['Starter', 'Reliever', 'Reliever', 'Closer'].map((role, i) => ({
     ...person(), pos: 'P', role, throws: rng() < 0.3 ? 'L' : 'R', bats: 'R',

@@ -17,8 +17,40 @@ export function runnerXZ(s) {
   return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
 }
 
+// ---- Stealing ----------------------------------------------------------------
+// Runners who break for the next base as the pitcher starts to move. They are
+// stepped in simulated time, so a slowed-down pitch gives them no extra ground.
+export class Jump {
+  constructor({ bases, from, rng, delay = 0 }) {
+    this.list = from.map((b) => ({ player: bases[b - 1], start: b, s: b + 0.12, v: 0, speed: runnerSpeed(bases[b - 1]), wait: delay + clamp(0.3 + gauss(rng) * 0.1, 0.1, 0.65) }));
+  }
+  step(dt) {
+    for (const r of this.list) {
+      if ((r.wait -= dt) > 0) continue;
+      r.v = Math.min(r.speed, r.v + 62 * dt); r.s = Math.min(r.start + 1, r.s + (r.v * dt) / 90);
+    }
+  }
+}
+// Who goes on a steal sign: runners on first and second with an open base in
+// front of them. The runner on third goes only when alone.
+export function stealers([a, b, c]) {
+  if (c) return a && !b ? [1] : a || b ? [] : [3];
+  return [...(b ? [2] : []), ...(a ? [1] : [])];
+}
+
+// Where the corner infielders are t seconds after the batter squares to bunt.
+export function chargeIn(t) {
+  const out = {}, d = clamp(t - 0.1, 0, 1.4) * 17;
+  for (const pos of ['1B', '3B']) { const p = POSITIONS[pos], r = hyp(p.x, p.z), k = (r - d) / r; out[pos] = { x: p.x * k, z: p.z * k }; }
+  return out;
+}
+
+// steal: no batted ball; the catcher has the pitch and runners are going.
+// jump: runners already in motion. shift: fielders who have left their spots.
 export class Play {
-  constructor({ traj, defense, runners, batter, outs, rng, humanField = false, fieldSkill = 1 }) {
+  constructor({ traj, defense, runners, batter, outs, rng, humanField = false, fieldSkill = 1, steal = false, bunt = false, jump = null, shift = {}, lefty = false }) {
+    this.steal = steal; this.bunt = bunt;
+    if (steal) { traj = simulate({ x: 0, y: 2.5, z: 3 }, { x: 0, y: 0, z: 0 }); traj.foul = false; traj.over = null; }
     this.traj = traj; this.tr0 = traj; this.t = 0; this.tt = 0; // tt: time along current trajectory
     this.rng = rng; this.outs0 = outs; this.outs = 0; this.humanField = humanField;
     this.events = []; this.over = false; this.result = null;
@@ -29,7 +61,8 @@ export class Play {
 
     this.fielders = Object.entries(POSITIONS).map(([pos, p]) => {
       const pl = defense[pos];
-      return { pos, player: pl, x: p.x, z: p.z, vx: 0, vz: 0, speed: (22.5 + pl.speed * 4.5) * fieldSkill,
+      const at = shift[pos] || p;
+      return { pos, player: pl, x: at.x, z: at.z, vx: 0, vz: 0, speed: (22.5 + pl.speed * 4.5) * fieldSkill,
         react: (OUTF.has(pos) ? 0.72 : 0.38) + rng() * 0.16, role: 'idle', goal: null, base: 0, missUntil: 0 };
     });
     this.by = Object.fromEntries(this.fielders.map((f) => [f.pos, f]));
@@ -37,8 +70,26 @@ export class Play {
       state: 'on', tag: false, turned: false, hold: false, nerve: gauss(rng) * 0.16, wait: start ? 0.12 : 0.38 });
     this.runners = [];
     [3, 2, 1].forEach((b) => { if (runners[b - 1]) this.runners.push(mk(runners[b - 1], b)); });
+    for (const j of jump?.list || []) {
+      const r = this.runners.find((q) => q.player === j.player);
+      if (r) Object.assign(r, { s: j.s, v: j.v, dir: 1, wait: Math.max(0, j.wait), target: j.start + 1, going: true, turned: steal });
+    }
+    if (steal) { this.batter = { s: 9, start: -1, state: 'none' }; return this.catcherUp(lefty); }
     this.batter = mk(batter, 0); this.batter.target = 1; this.runners.push(this.batter);
+    if (bunt) { // out of the box quickly, and runners have a walking lead
+      this.batter.wait = 0.24;
+      this.by.P.react += 0.45; this.by.C.react += 0.2; // finishing the pitch, coming out of the crouch
+      for (const r of this.runners) if (r.start && !r.going) { r.s = r.start + 0.19; r.wait = 0.06; }
+    }
     this.assign();
+  }
+  // The catcher comes up throwing and the infield covers the bags.
+  catcherUp(lefty) {
+    const h = this.by.C;
+    Object.assign(this.ball, { state: 'held', holder: h }); h.role = 'hold'; this.touches.push(NUM.C);
+    this.decideAt = 0.4 + clamp(gauss(this.rng) * 0.07, -0.12, 0.2) - h.player.arm * 0.06;
+    this.chaser = h; this.chase = { x: h.x, z: h.z, y: 3, at: 0, air: false }; this.bounced = true;
+    for (const [b, pos] of [[1, '1B'], [2, lefty ? 'SS' : '2B'], [3, '3B']]) { const f = this.by[pos]; f.react = 0; this.setCover(f, b); }
   }
 
   emit(type, data = {}) { this.events.push({ type, t: this.t, ...data }); }
@@ -81,7 +132,7 @@ export class Play {
     best.f.role = 'chase'; best.f.goal = { x: best.r.x, z: best.r.z };
     const free = (list) => list.map((p) => this.by[p]).find((f) => f.role === 'idle');
     const right = this.chase.x > 0;
-    for (const [b, list] of [[1, ['1B', 'P', '2B']], [2, right ? ['SS', '2B'] : ['2B', 'SS']], [3, ['3B', 'SS', 'P']], [4, ['C', 'P']]]) {
+    for (const [b, list] of [[1, this.bunt ? ['1B', '2B', 'P'] : ['1B', 'P', '2B']], [2, right ? ['SS', '2B'] : ['2B', 'SS']], [3, ['3B', 'SS', 'P']], [4, ['C', 'P']]]) {
       const f = free(list); if (f) this.setCover(f, b);
     }
     // The nearest spare fielder backs up the play.
@@ -182,8 +233,9 @@ export class Play {
     const b = this.ball;
     b.state = 'held'; b.holder = f; this.touches.push(NUM[f.pos]);
     f.goal = null; f.role = 'hold';
+    if (!this.first && !OUTF.has(f.pos) && this.batter.s < 1) this.hitCap = 1; // an infield hit is a single; more is on the throws
     this.first = this.first || { f, air, t: this.t };
-    this.decideAt = this.t + (OUTF.has(f.pos) ? 0.72 : 0.26);
+    this.decideAt = this.t + (OUTF.has(f.pos) ? 0.72 : this.bunt ? 0.44 : 0.26); // a bunt is picked up on the move
     if (air) {
       this.caught = true; this.emit('catch', { f });
       this.retire(this.batter, 'fly');
@@ -223,7 +275,7 @@ export class Play {
     this.wild = this.rng() < (0.008 + d * 0.00006) * (1.6 - h.player.arm);
     b.state = 'thrown'; b.holder = null;
     this.emit('release', { f: h });
-    // Someone must cover the spot the thrower left if it was a base.
+    if (this.steal && h.pos === 'C') this.setCover(h, 4); // stay home for a double steal
   }
   receive(c) {
     const b = this.ball, th = this.th;
@@ -257,8 +309,13 @@ export class Play {
       c.push({ B, r, force: forced || r.tag, m: eta - this.options(h, B).total - (forced || r.tag ? 0 : 0.14) });
     }
     let pick = null;
+    if (this.steal && !this.threwIn) { // try for a stealing runner even when it will be close
+      this.threwIn = true;
+      pick = c.filter((k) => k.r?.going && k.m > -0.6).sort((a, b) => b.m - a.m)[0];
+      if (pick) return this.goTo(h, pick.B);
+    }
     if (this.outs0 + this.outs === 2) pick = c.filter((k) => k.m > 0.02).sort((a, b) => b.m + (b.force ? 0.25 : 0) - a.m - (a.force ? 0.25 : 0))[0];
-    else pick = c.filter((k) => k.m > (k.B === 4 ? -0.1 : 0.1)).sort((a, b) => b.B - a.B)[0];
+    else pick = c.filter((k) => k.m > (this.bunt && k.B !== 1 && this.batter.s < 1 ? 0.3 : k.B === 4 ? -0.1 : 0.1)).sort((a, b) => b.B - a.B)[0];
     if (pick) { if (pick.stay) return; return this.goTo(h, pick.B); }
     if (OUTF.has(h.pos) && !this.threwIn) {
       this.threwIn = true;
@@ -381,7 +438,7 @@ export class Play {
   finish(how) {
     if (this.over) return;
     this.over = true;
-    const R = { kind: how, outs: this.outs, runs: [], bases: [null, null, null], hit: 0, errors: this.errors, caught: this.caught, touches: this.touches, first: this.first };
+    const R = { kind: how, bunt: this.bunt, outs: this.outs, runs: [], bases: [null, null, null], hit: 0, errors: this.errors, caught: this.caught, touches: this.touches, first: this.first };
     this.result = R;
     if (how === 'foul') return;
     if (how === 'homer') { R.hit = 4; R.runs = this.runs.map((r) => r.player); return; }
@@ -394,6 +451,10 @@ export class Play {
       const b = clamp(r.award || Math.round(r.s), least, ahead - 1);
       R.bases[b - 1] = r.player; ahead = b;
     });
+    if (this.steal) {
+      R.steals = this.runners.filter((r) => r.going).map((r) => ({ player: r.player, from: r.start, out: r.state === 'out', to: r.state === 'scored' ? 4 : R.bases.indexOf(r.player) + 1 }));
+      R.kind = this.outs ? 'caught' : 'stolen'; return;
+    }
     const b = this.batter;
     if (how === 'double') { R.hit = 2; R.kind = 'double'; return; }
     if (this.caught) R.kind = this.outs > 1 ? 'doubleplay' : this.tr0.foul ? 'foulout' : this.tr0.apex < 14 ? 'lineout' : this.first && !OUTF.has(this.first.f.pos) ? 'popout' : 'flyout';
@@ -406,5 +467,7 @@ export class Play {
       if (this.hitCap) R.hit = Math.min(R.hit, this.hitCap);
       R.kind = ['', 'single', 'double', 'triple'][R.hit];
     }
+    // A bunt that gives up the batter to move a runner along.
+    if (this.bunt && R.kind === 'groundout' && this.outs0 + this.outs < 3 && this.runners.some((r) => r !== b && (r.state === 'scored' || R.bases.indexOf(r.player) + 1 > r.start))) { R.kind = 'sacbunt'; R.sac = true; }
   }
 }
