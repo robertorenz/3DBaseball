@@ -1,0 +1,12 @@
+{
+  "name": "full-count",
+  "version": "1.0.0",
+  "description": "Full Count: a 3D baseball game, player against the computer",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "balance": "node test/balance.mjs"
+  }
+}

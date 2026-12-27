@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Full Count</title>
+<meta name="claude:search" content="Full Count is a 3D baseball game you play against the computer. You pitch, hit, field and run the bases in a sunlit ballpark with a hand-painted green scoreboard. Pick a team, three difficulty levels and 3, 6 or 9 innings. An arcade sports game, like a simple console baseball title.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Yellowtail&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23f4f1e6'/%3E%3Cpath d='M7 4q7 12 0 24M25 4q-7 12 0 24' fill='none' stroke='%23bf3b2c' stroke-width='2'/%3E%3C/svg%3E">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="Baseball field"></canvas>
+
+<div id="hud" hidden>
+  <section id="bug" aria-label="Scoreboard">
+    <div class="teams"></div>
+    <div class="state">
+      <div class="inning"><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0l6 8H0z"/></svg><b></b></div>
+      <svg class="diamond" viewBox="-60 -110 120 120" aria-hidden="true"></svg>
+    </div>
+    <div class="lamps"><span>B<i></i><i></i><i></i></span><span>S<i></i><i></i></span><span>O<i></i><i></i></span></div>
+  </section>
+  <button id="btn-pause" class="corner" aria-label="Pause">Pause</button>
+  <section id="duel" aria-live="off"></section>
+  <div id="call" role="status" aria-live="polite"><b></b><span></span></div>
+  <div id="read"></div>
+  <section id="pitches" aria-label="Choose a pitch"></section>
+  <div id="meter" aria-hidden="true"><i class="sweet"></i><i class="bar"></i></div>
+  <section id="throws" aria-label="Throw to a base">
+    <button data-b="2">2</button><button data-b="3">3</button><button data-b="1">1</button><button data-b="4">H</button>
+  </section>
+  <section id="running" aria-label="Base running"><button data-r="send"><kbd>E</kbd>Send runners</button><button data-r="back"><kbd>Q</kbd>Hold runners</button></section>
+  <button id="touch-act"></button>
+  <p id="hint"></p>
+</div>
+
+<main id="menu">
+  <div class="title">
+    <h1>Full Count</h1>
+    <svg viewBox="0 0 420 44" aria-hidden="true"><path d="M4 30C90 10 230 2 412 6 330 14 250 20 196 42c10-12 18-17 28-21C150 18 70 22 4 30z"/></svg>
+  </div>
+  <form id="setup">
+    <div class="pick" id="pick-you"></div>
+    <div class="pick" id="pick-cpu"></div>
+    <div class="opts">
+      <fieldset><legend>Difficulty</legend><div class="seg" id="opt-level"></div></fieldset>
+      <fieldset><legend>Innings</legend><div class="seg" id="opt-innings"></div></fieldset>
+      <fieldset><legend>You start by</legend><div class="seg" id="opt-side"></div></fieldset>
+    </div>
+    <p class="note" id="level-note"></p>
+    <div class="go"><button type="submit" class="primary">Play ball</button><button type="button" id="btn-how">How to play</button></div>
+  </form>
+</main>
+
+<div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
+<p id="loading">Getting the field ready</p>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
