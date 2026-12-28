@@ -78,7 +78,7 @@ Choose **2 players** on the title screen. The hitter uses the mouse and the pitc
 
 ![A team lined up, from a 5'7" infielder to a 6'6" first baseman](docs/players.jpg)
 
-All 78 players have their own height, weight, build, face, hair and gear, and they look the same every game. Size follows ability: power hitters are taller and heavier, fast runners are lean, and middle infielders are the smallest. Heights run from 5'7" to 6'7" and weights from 140 to 290 lb. Size is for looks only; the ratings decide how a player plays. The at-bat card and the bullpen show each player's height and weight.
+All 78 players have their own height, weight, build, face, eyes, hair and gear, and they look the same every game. They blink and look around, and road teams wear their own colors under the jersey. Size follows ability: power hitters are taller and heavier, fast runners are lean, and middle infielders are the smallest. Heights run from 5'7" to 6'7" and weights from 140 to 290 lb. Size is for looks only; the ratings decide how a player plays. The at-bat card and the bullpen show each player's height and weight.
 
 ## Options
 
@@ -96,7 +96,7 @@ Not in the game yet: pickoff throws, pinch hitters and the infield fly rule.
 | `src/play.js` | A ball in play or a steal: fielders, throws, outs, runners |
 | `src/rules.js` | Count, outs, innings, score, player stats |
 | `src/sculpt.js` | Sculpting kit: blends simple shapes like clay and turns them into triangles |
-| `src/body.js` | The players' bodies, heads, gear and uniforms, fitted to each build |
+| `src/body.js` | The players' bodies, heads, gear and uniforms, fitted to each build. Eyes, lettering, seams and openings are drawn by the material, so they stay sharp up close |
 | `src/figure.js` | Skeleton, poses and animation |
 | `src/stadium.js` | Field, stands, crowd, scoreboard, sky |
 | `src/main.js` | Game loop, input, cameras |

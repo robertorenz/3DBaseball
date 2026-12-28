@@ -65,14 +65,14 @@ const Z_SLOTS = [2, 11, 14, 17, 20];
 export const POSES = {
   stand: pose({}),
   ready: pose({ hip: [0, 2.4, -0.35], lean: 0.8, head: [0, -0.62], hr: [-0.55, 2.0, 0.95], hl: [0.55, 2.0, 0.95], fr: [-0.95, 0.22, 0], fl: [0.95, 0.22, 0.1], feet: [-0.4, 0.4] }),
-  crouch: pose({ hip: [0, 1.02, -0.42], lean: 0.44, head: [0, -0.22], hr: [-0.55, 1.35, 0.1], hl: [0.12, 2.1, 1.35], fr: [-0.72, 0.22, 0.05], fl: [0.72, 0.22, 0.05], feet: [-0.6, 0.6] }),
+  crouch: pose({ hip: [0, 0.9, -0.6], lean: 0.76, head: [0, -0.56], hr: [-0.55, 1.35, 0.1], hl: [0.12, 2.1, 1.35], fr: [-0.72, 0.22, 0.05], fl: [0.72, 0.22, 0.05], feet: [-0.6, 0.6] }),
   umpire: pose({ hip: [0, 2.5, -0.3], lean: 0.62, head: [0, -0.45], hr: [-0.62, 1.85, 0.55], hl: [0.62, 1.85, 0.55], fr: [-0.8, 0.22, 0], fl: [0.8, 0.22, 0.2], feet: [-0.4, 0.4] }),
   stance: pose({ hip: [-0.12, 2.72, -0.05], lean: 0.24, yaw: -0.38, hipYaw: -0.1, head: [1.35, 0.05], grip: [-0.72, 4.35, 0.55], bat: [-0.35, 0.9, -0.28], fr: [-0.95, 0.22, 0], fl: [0.95, 0.22, 0.1], feet: [-0.05, 0.5] }),
   load: pose({ hip: [-0.36, 2.7, -0.05], lean: 0.24, yaw: -0.62, hipYaw: -0.28, head: [1.6, 0.05], grip: [-1.0, 4.45, 0.35], bat: [-0.2, 0.9, 0.1], fr: [-0.95, 0.22, 0], fl: [0.7, 0.5, 0.15], feet: [-0.05, 0.4] }),
   bunt: pose({ hip: [0.1, 2.45, 0.1], lean: 0.3, yaw: 0.95, hipYaw: 0.5, head: [0.4, 0.05], hl: [0.75, 3.2, 1.0], hr: [0.75, 3.3, 2.1], bat: [0, 0.1, 1], fr: [-0.7, 0.22, -0.1], fl: [0.95, 0.22, 0.3], feet: [0.6, 0.9] }),
   set: pose({ hip: [0, 3.05, 0], hipYaw: -0.5, yaw: -0.55, head: [0.5, -0.05], hr: [-0.42, 3.95, 0.62], hl: [-0.3, 3.95, 0.72], fr: [-0.1, 0.22, 0], fl: [0.35, 0.22, 0.5], feet: [-1.1, -0.4] }),
-  hip: pose({ hip: [0.08, 3.06, 0], hipYaw: 0.12, yaw: 0.06, lean: 0.02, side: -0.03, hr: [-0.66, 3.02, 0.02], hl: [0.86, 2.66, 0.1], fr: [-0.5, 0.22, 0.08], fl: [0.36, 0.22, -0.05], feet: [-0.35, 0.2] }),
-  bat: pose({ hip: [-0.05, 3.06, 0], hipYaw: -0.1, yaw: -0.05, lean: 0.0, hr: [-0.66, 3.02, 0.04], hl: [0.62, 3.55, 0.72], bat: [0.12, 0.72, -0.68], fr: [-0.38, 0.22, -0.05], fl: [0.5, 0.22, 0.12], feet: [-0.2, 0.4] }),
+  hip: pose({ hip: [0.08, 3.06, 0], hipYaw: 0.12, yaw: 0.06, lean: 0.02, side: -0.03, hr: [-0.6, 3.0, 0.04], hl: [0.86, 2.66, 0.1], fr: [-0.5, 0.22, 0.08], fl: [0.36, 0.22, -0.05], feet: [-0.35, 0.2] }),
+  bat: pose({ hip: [-0.05, 3.06, 0], hipYaw: -0.1, yaw: -0.05, lean: 0.0, hr: [-0.6, 3.0, 0.05], hl: [0.62, 3.55, 0.72], bat: [0.12, 0.72, -0.68], fr: [-0.38, 0.22, -0.05], fl: [0.5, 0.22, 0.12], feet: [-0.2, 0.4] }),
   joy: pose({ hr: [-0.9, 6.3, 0.2], hl: [0.9, 6.3, 0.2], head: [0, 0.25], lean: -0.05 }),
 };
 const P = POSES;
@@ -143,10 +143,11 @@ export class Figure {
     const shirt = home ? '#f4f1e6' : team.main, ink = home ? team.main : '#f6f3e8', rim = home ? K.rim || team.trim : team.main;
     const colors = ump ? { jersey: '#26343f', pants: '#767d80', main: '#161c22', trim: '#161c22', bill: '#161c22', shoe: '#17191b' }
       : { jersey: shirt, pants: home ? '#f1eee3' : '#b4bbbe', main: team.main, trim: team.trim, bill: K.bill === 'trim' ? team.trim : team.main, shoe: L.shoe === 'main' ? team.main : L.shoe || team.main };
+    const dim = new THREE.Color(team.main).lerp(new THREE.Color('#0b0f14'), 0.62), shade = ump ? '#0c0f12' : home ? team.main : K.sleeve || dim; // shirt worn under the jersey
     Object.assign(colors, { skin: player.skin, hair: L.hairColor, hand: player.skin, dark: '#24282b', leather: kind === 'catcher' ? '#5b3118' : L.mitt || '#8a4b22' });
     const back = ump ? null : this.back = lettering(288, 320, [[player.last?.toUpperCase() || '', `700 *px ${NUM}`, 34, 54, 230, ink, null], [String(player.num), `800 *px ${NUM}`, 196, 236, 256, ink, rim]]);
-    const front = ump ? null : memo('team' + team.id + home, () => lettering(512, 256, [[team.name, '400 *px Yellowtail, cursive', 84, 158, 480, ink, rim], [team.name[0], '400 *px Yellowtail, cursive', 212, 96, 84, K.bill === 'trim' ? '#f4f1e6' : team.trim, null, 45]]));
-    this.u = kitUniforms(colors, { back, team: front, umpire: ump, under: L.sleeves, band: L.band, pin: home && K.pin, raglan: K.raglan, piping: K.piping, stripe: K.stripe, sockBand: L.socks || kind === 'catcher' ? 1 : -1, stubble: L.stubble, black: L.black });
+    const front = ump ? null : memo('team' + team.id + home, () => lettering(512, 256, [[team.name, '400 *px Yellowtail, cursive', 84, 158, 480, ink, rim], [team.name[0], K.block ? `800 *px ${NUM}` : '400 *px Yellowtail, cursive', 212, 96, 84, K.bill === 'trim' ? '#f4f1e6' : team.trim, null, 45]]));
+    this.u = kitUniforms(colors, { back, team: front, umpire: ump, under: L.sleeves, band: L.band, pin: home && K.pin, raglan: K.raglan, piping: K.piping, stripe: K.stripe, sockBand: L.socks || kind === 'catcher' ? 1 : -1, stubble: L.stubble, black: L.black, iris: L.iris, shade, cuffs: shade === K.sleeve ? team.main : team.trim, mood: L.mood ?? 0.3, slant: L.slant }); this.u.lid.value = this.lid = L.lid ?? 0.82;
     this.skinMat = kitMaterial(this.u); this.mat = kitMaterial(this.u);
 
     this.root = new THREE.Group(); this.root.scale.setScalar(this.k);
@@ -159,7 +160,7 @@ export class Figure {
     this.bat = add(new THREE.Mesh(batGeo(L.bat || 'ash'), shiny)); this.bat.scale.setScalar(1 / this.k);
 
     this.cur = P.stand.slice(); this.goal = P.stand.slice(); this.base = 'stand';
-    this.clip = null; this.ct = 0; this.phase = Math.random() * 6; this.sway = Math.random() * 6;
+    this.clip = null; this.ct = 0; this.phase = Math.random() * 6; this.sway = Math.random() * 6; this.blink = Math.random() * 4;
     this.reach = null; this.run = 0; this.mirror = false; this.root.visible = false;
     this.handR = V(); this.handL = V(); this.far = true; this.gear({ glove: !ump });
   }
@@ -167,14 +168,14 @@ export class Figure {
   setMirror(on) { this.mirror = on; this.root.scale.x = on ? -this.k : this.k; this.u.flip.value = on ? -1 : 1; }
   gear({ helmet = false, bat = false, glove = true }) {
     this.hat = helmet ? 'helmet' : this.kind === 'player' ? 'cap' : 'mask'; this.armor = this.kind === 'catcher' && !helmet ? 'catcher' : 'player';
-    this.bat.visible = bat; this.glove.visible = glove;
-    const g = this.looks.gloves, c = helmet && g ? (g === 'main' ? this.u.pal.value[3] : new THREE.Color(g)) : this.u.pal.value[1]; this.u.pal.value[9].copy(c);
+    this.bat.visible = bat; this.glove.visible = glove; this.grip = bat;
+    const g = this.looks.gloves, c = helmet && g ? (g === 'main' ? this.u.pal.value[3] : new THREE.Color(g)) : this.u.pal.value[1]; this.u.pal.value[9].copy(c); this.u.gloved.value = +!!(helmet && g);
     this.shape();
   }
   // Figures far from the camera use lighter geometry.
   shape(far = this.far) {
     this.far = far; const make = (k, f) => { if (!this.made.has(k)) this.made.set(k, f()); return this.made.get(k); };
-    this.body.geometry = make('body' + this.armor + far, () => bodyGeometry({ b: this.b, look: this.looks, kind: this.armor, far }));
+    this.body.geometry = make('body' + this.armor + this.grip + far, () => bodyGeometry({ b: this.b, look: this.looks, kind: this.armor, grip: this.grip, far }));
     this.head.geometry = make(this.hat + far, () => headGeometry({ look: this.looks, hat: this.hat, far })); this.glove.geometry = gloveGeometry(this.kind, far);
   }
   detail(cam, tall) { // tall: picture height in pixels
@@ -215,7 +216,13 @@ export class Figure {
       const k = 1 - Math.exp(-rate * dt);
       for (let i = 0; i < c.length; i++) c[i] += (g[i] - c[i]) * k;
     }
+    if (!this.far) this.look(dt);
     this.solve();
+  }
+  // Blinks every few seconds and lets the eyes wander a little.
+  look(dt) {
+    this.blink -= dt; if (this.blink < -0.16) { this.blink = 1.5 + Math.random() * 4; this.u.gaze.value.set((Math.random() - 0.5) * 0.014, (Math.random() - 0.5) * 0.006); }
+    this.u.lid.value = this.lid * (this.blink < 0 ? Math.abs(this.blink + 0.08) / 0.08 : 1);
   }
 
   solve() {

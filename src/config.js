@@ -67,12 +67,12 @@ export const LEVELS = {
 };
 
 export const TEAMS = [
-  { id: 'gulls', city: 'Harbor City', name: 'Gulls', abbr: 'HAR', main: '#17395c', trim: '#7fbcd9', seed: 11, kit: { pin: 1, bill: 'main' } },
-  { id: 'forgers', city: 'Iron Valley', name: 'Forgers', abbr: 'IRV', main: '#a8242c', trim: '#2c3136', seed: 23, kit: { raglan: 1, bill: 'trim' } },
+  { id: 'gulls', city: 'Harbor City', name: 'Gulls', abbr: 'HAR', main: '#17395c', trim: '#7fbcd9', seed: 11, kit: { pin: 1, bill: 'main', sleeve: '#7fbcd9' } },
+  { id: 'forgers', city: 'Iron Valley', name: 'Forgers', abbr: 'IRV', main: '#a8242c', trim: '#2c3136', seed: 23, kit: { raglan: 1, bill: 'trim', block: 1 } },
   { id: 'rangers', city: 'Redwood', name: 'Rangers', abbr: 'RED', main: '#1d5a41', trim: '#e2b33c', seed: 37, kit: { piping: 1, stripe: 1, bill: 'trim' } },
   { id: 'runners', city: 'Mesa', name: 'Roadrunners', abbr: 'MES', main: '#cf5a1b', trim: '#1b5f68', seed: 41, kit: { stripe: 1, bill: 'trim' } },
   { id: 'captains', city: 'Lakeshore', name: 'Captains', abbr: 'LAK', main: '#1c55a8', trim: '#d8343a', seed: 59, kit: { piping: 1, bill: 'trim', rim: '#f4f1e6' } },
-  { id: 'bison', city: 'Prairie', name: 'Bison', abbr: 'PRA', main: '#57381f', trim: '#e9c98b', seed: 67, kit: { pin: 1, raglan: 1, bill: 'main' } },
+  { id: 'bison', city: 'Prairie', name: 'Bison', abbr: 'PRA', main: '#57381f', trim: '#e9c98b', seed: 67, kit: { pin: 1, raglan: 1, bill: 'main', sleeve: '#e9c98b' } },
 ];
 
 export function makeRng(seed) {
@@ -91,7 +91,7 @@ export const lerp = (a, b, k) => a + (b - a) * k;
 
 const FIRST = 'ABCDEFGHIJKLMNORSTVW';
 const LAST = ['Alvarez', 'Whitaker', 'Okafor', 'Tanaka', 'Brennan', 'Castillo', 'Dubois', 'Ferreira', 'Grady', 'Holloway', 'Ibarra', 'Jennings', 'Kowalski', 'Lindqvist', 'Marsh', 'Navarro', 'Oduya', 'Pruitt', 'Quintero', 'Rosario', 'Sandoval', 'Thibault', 'Underhill', 'Vasquez', 'Weller', 'Yoon', 'Zamora', 'Ashby', 'Beltran', 'Crowder', 'Delgado', 'Eastman', 'Fontaine', 'Guerrero', 'Hatcher', 'Ishikawa', 'Joyner', 'Keane', 'Lockhart', 'Moreau', 'Nettles', 'Ortega', 'Pike', 'Radcliffe', 'Salcedo', 'Tovar', 'Urbina', 'Vance', 'Winslow', 'Yates', 'Barros', 'Cobb', 'Dorsey', 'Escobar', 'Finch', 'Gaines', 'Hobbs', 'Irvin', 'Jarvis', 'Kemp', 'Lugo', 'Mercer', 'Nakamura', 'Osborne', 'Polk', 'Reyes', 'Stroud', 'Tavares', 'Vidal', 'Wynn', 'Acosta', 'Boone', 'Cruz', 'Drummond', 'Ellis', 'Fuentes', 'Garrett', 'Hidalgo'];
-const SKIN = ['#f0c8a4', '#d9a273', '#b97a4c', '#8d5a36', '#5f3b25', '#e4b58c'];
+const SKIN = ['#f2c7a4', '#dea577', '#c38453', '#9f6842', '#835539', '#e7b58d'];
 
 
 // Typical height in inches by position, before the player's own ratings.
@@ -105,7 +105,7 @@ export function physique(p, rng) {
   const ht = Math.round(clamp(TALL[p.pos] + big * 1.4 + (arm ? 0 : slow * 0.8) + gauss(rng) * (arm ? 2.1 : 1.5), 66, 80));
   const mass = clamp(25.4 + (arm ? 0 : big * 2.8 + slow * 3) + (p.pos === 'C' ? 1.6 : 0) + gauss(rng) * (arm ? 3 : 1.9), 21.8, 36);
   const soft = clamp((mass - 25.4) / 9 + (arm ? 0.08 : slow * 0.2) + gauss(rng) * 0.2, 0, 1);
-  const dark = ['#8d5a36', '#5f3b25', '#b97a4c'].includes(p.skin), r = rng(), h = rng();
+  const dark = SKIN.slice(2, 5).includes(p.skin), r = rng(), h = rng();
   return {
     ht, wt: Math.round((mass * ht * ht) / 703 / 5) * 5, soft,
     look: {
@@ -113,6 +113,7 @@ export function physique(p, rng) {
       beard: h < 0.24 ? 'full' : h < 0.4 ? 'goatee' : h < 0.5 ? 'mustache' : null, stubble: rng() * (h < 0.5 ? 0.6 : 0.9),
       socks: rng() < 0.42, sleeves: rng() < 0.36, band: rng() < 0.3, black: rng() < 0.28, gloves: pickOf(rng, ['main', 'main', '#ece8dc', '#1b1d20', null]), bat: pickOf(rng, ['ash', 'maple', 'black', 'half']), shoe: pickOf(rng, ['main', 'main', '#1b1d20', '#ece9df']), mitt: pickOf(rng, ['#8a4b22', '#a5642e', '#5b3118', '#2a2320', '#b98146']),
       face: { jaw: gauss(rng) * 0.07 + (mass - 26) * 0.008, long: gauss(rng) * 0.12, nose: gauss(rng) * 0.09 },
+      iris: pickOf(rng, dark ? ['#4a2a16', '#3a2012', '#5c3a1c'] : ['#4a2a16', '#6b4a26', '#4f6b3c', '#3f6f95', '#5d7f8f']), mood: 0.1 + rng() * 0.7, slant: gauss(rng) * 0.5, lid: 0.74 + rng() * 0.18,
     },
   };
 }
