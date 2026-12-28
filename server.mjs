@@ -4,7 +4,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawn } from 'node:child_process'; import { relay } from './relay.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url)), port = +process.env.PORT || 5178, lan = process.argv.includes('--lan');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
-const open = /^\/(index\.html|(css|src|vendor|docs)\/[\w./-]+)?$/; // only the game itself is served
+const open = /^\/(index\.html|(css|src|vendor|docs|assets)\/[\w./-]+)?$/; // only the game itself is served
 // Addresses others can use, most likely first. Virtual network cards go last.
 const nets = Object.entries(os.networkInterfaces()).flatMap(([name, list]) => list.filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => ({ a: a.address, rank: (/virtual|vethernet|vmware|wsl|docker|hyper|tailscale|zerotier|vpn/i.test(name) ? 10 : 0) + (a.address.startsWith('192.168.') ? 0 : a.address.startsWith('10.') ? 1 : 2) }))).sort((x, y) => x.rank - y.rank).map((x) => `http://${x.a}:${port}/`);
 
@@ -13,7 +13,7 @@ const server = http.createServer((q, r) => {
   if (!open.test(f) || f.includes('..')) { r.writeHead(404).end('Not found'); return; } if (f === '/') f = '/index.html';
   fs.readFile(path.join(root, f), (e, d) => {
     if (e) return r.writeHead(404).end('Not found'); if (lan && f === '/index.html') d = String(d).replace('<script type="module"', `<script>window.fullCountLan = ${JSON.stringify(nets)};</script>\n<script type="module"`);
-    r.writeHead(200, { 'content-type': (types[path.extname(f)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-cache' }).end(d);
+    r.writeHead(200, { 'content-type': (types[path.extname(f)] || 'application/octet-stream') + '; charset=utf-8', 'content-length': Buffer.byteLength(d), 'cache-control': 'no-cache' }).end(d);
   });
 });
 if (lan) relay(server);

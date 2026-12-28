@@ -91,13 +91,15 @@ export const lerp = (a, b, k) => a + (b - a) * k;
 
 const FIRST = 'ABCDEFGHIJKLMNORSTVW';
 const LAST = ['Alvarez', 'Whitaker', 'Okafor', 'Tanaka', 'Brennan', 'Castillo', 'Dubois', 'Ferreira', 'Grady', 'Holloway', 'Ibarra', 'Jennings', 'Kowalski', 'Lindqvist', 'Marsh', 'Navarro', 'Oduya', 'Pruitt', 'Quintero', 'Rosario', 'Sandoval', 'Thibault', 'Underhill', 'Vasquez', 'Weller', 'Yoon', 'Zamora', 'Ashby', 'Beltran', 'Crowder', 'Delgado', 'Eastman', 'Fontaine', 'Guerrero', 'Hatcher', 'Ishikawa', 'Joyner', 'Keane', 'Lockhart', 'Moreau', 'Nettles', 'Ortega', 'Pike', 'Radcliffe', 'Salcedo', 'Tovar', 'Urbina', 'Vance', 'Winslow', 'Yates', 'Barros', 'Cobb', 'Dorsey', 'Escobar', 'Finch', 'Gaines', 'Hobbs', 'Irvin', 'Jarvis', 'Kemp', 'Lugo', 'Mercer', 'Nakamura', 'Osborne', 'Polk', 'Reyes', 'Stroud', 'Tavares', 'Vidal', 'Wynn', 'Acosta', 'Boone', 'Cruz', 'Drummond', 'Ellis', 'Fuentes', 'Garrett', 'Hidalgo'];
-const SKIN = ['#f2c7a4', '#dea577', '#c38453', '#9f6842', '#835539', '#e7b58d'];
+const SKIN = ['#e2b090', '#cc9468', '#b0774c', '#8c5a3a', '#6b442e', '#d8a27c'];
 
 
 // Typical height in inches by position, before the player's own ratings.
 const TALL = { P: 75, C: 72, '1B': 75.5, '2B': 69.5, SS: 71.5, '3B': 73.5, LF: 73.5, CF: 71.5, RF: 74, DH: 75 };
 const DARK = ['#17110d', '#1d1510', '#2a1b12'], FAIR = ['#2a1b12', '#4a2f1b', '#6d4526', '#94683a', '#6e3a1e', '#1d1510'];
 const pickOf = (rng, list) => list[Math.floor(rng() * list.length)];
+const FACES = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [8, 9, 10, 11], [12, 13, 14, 15], [12, 13, 14, 15], [0, 2, 3, 4, 8]]; // which faces go with which skin, in the order of SKIN
+const mixOf = (rng, l) => { const a = Math.floor(rng() * l.length), b = (a + 1 + Math.floor(rng() * (l.length - 1))) % l.length, k = 0.55 + rng() * 0.35; return [[l[a], k], [l[b], 1 - k]]; };
 // Size and looks. Ratings decide the build: power adds height and weight, speed
 // takes weight off. Uses its own random numbers so rosters stay the same.
 export function physique(p, rng) {
@@ -112,8 +114,8 @@ export function physique(p, rng) {
       hair: r < 0.62 ? 'short' : r < 0.8 ? 'full' : r < 0.93 ? (dark ? 'locs' : 'long') : 'bald', hairColor: pickOf(rng, dark ? DARK : FAIR),
       beard: h < 0.24 ? 'full' : h < 0.4 ? 'goatee' : h < 0.5 ? 'mustache' : null, stubble: rng() * (h < 0.5 ? 0.6 : 0.9),
       socks: rng() < 0.42, sleeves: rng() < 0.36, band: rng() < 0.3, black: rng() < 0.28, gloves: pickOf(rng, ['main', 'main', '#ece8dc', '#1b1d20', null]), bat: pickOf(rng, ['ash', 'maple', 'black', 'half']), shoe: pickOf(rng, ['main', 'main', '#1b1d20', '#ece9df']), mitt: pickOf(rng, ['#8a4b22', '#a5642e', '#5b3118', '#2a2320', '#b98146']),
-      face: { jaw: gauss(rng) * 0.07 + (mass - 26) * 0.008, long: gauss(rng) * 0.12, nose: gauss(rng) * 0.09 },
-      iris: pickOf(rng, dark ? ['#4a2a16', '#3a2012', '#5c3a1c'] : ['#4a2a16', '#6b4a26', '#4f6b3c', '#3f6f95', '#5d7f8f']), mood: 0.1 + rng() * 0.7, slant: gauss(rng) * 0.5, lid: 0.74 + rng() * 0.18,
+      iris: pickOf(rng, dark ? ['#4a2a16', '#3a2012', '#5c3a1c'] : ['#4a2a16', '#6b4a26', '#4f6b3c', '#3f6f95', '#5d7f8f']), lid: 0.74 + rng() * 0.18, guard: rng() < 0.45,
+      faces: mixOf(rng, FACES[SKIN.indexOf(p.skin)] || FACES[0]), // two of the sculpted faces, blended
     },
   };
 }

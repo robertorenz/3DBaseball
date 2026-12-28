@@ -1,7 +1,8 @@
 // The ballpark: field, walls, stands, crowd, scoreboard, sky and lights.
 import * as THREE from 'three';
-import { BASES, wallDist, wallHeight, WALL_H } from './config.js';
-import { paint, merge } from './figure.js';
+import { angleOf, BASES, wallDist, wallHeight, WALL_H } from './config.js';
+import { paint, merge } from './paint.js';
+import { Crowd } from './crowd.js';
 
 const rad = (d) => (d * Math.PI) / 180;
 const at = (deg, r, y = 0) => new THREE.Vector3(Math.sin(rad(deg)) * r, y, -Math.cos(rad(deg)) * r);
@@ -88,6 +89,8 @@ function strip(rows, color) {
   return paint(g, color);
 }
 
+// Behind home the wall and the first seats are lower, so the people there can see (balls stop at the net).
+const sunk = (deg, most) => { const k = Math.max(0, Math.min(1, (Math.abs(deg) - 108) / 22)); return most * k * k * (3 - 2 * k); };
 // Rotation that sits a sign flush against the outfield wall.
 const facing = (a) => { const p = at(a - 2, wallDist(a - 2)), q = at(a + 2, wallDist(a + 2)); return Math.atan2(p.z - q.z, q.x - p.x); };
 
@@ -102,7 +105,7 @@ function sign(text, w, h, { bg = null, fg = '#f2efe2', font = '700 150px "Barlow
 
 export class Stadium {
   constructor(scene) {
-    this.scene = scene; this.cheer = { value: 0 }; this.time = { value: 0 };
+    this.scene = scene; this.time = { value: 0 };
     this.sky(); this.lights(); this.field(); this.walls(); this.stands(); this.board(); this.towers(); this.beyond();
   }
 
@@ -152,13 +155,13 @@ export class Stadium {
     const list = [], deg = [];
     for (let a = -180; a <= 180; a += 1.5) deg.push(a);
     const row = (y, off = 0, f = () => true) => deg.map((a) => at(a, wallDist(a) + off, typeof y === 'function' ? y(a) : y));
-    const low = (a) => (Math.abs(a) <= 45 ? WALL_H : 4.5);
+    const low = (a) => (Math.abs(a) <= 45 ? WALL_H : 4.5 - sunk(a, 1.5)), round = (a) => (a > 180 ? 360 - a : a);
     list.push(strip([row(0), row(low)], (x, y, z) => (Math.abs(x) <= -z + 2 ? '#1c4d38' : '#58a583')));
     list.push(strip([row(low), row(low, 1.2)], (x, y, z) => (Math.abs(x) <= -z + 2 ? '#f0c33c' : '#e8e4d6')));
     this.add(merge(list));
     // Netting behind home.
     const nd = deg.filter((a) => a >= 0 && a <= 120).map((a) => a + 120);
-    const net = strip([nd.map((a) => at(a, wallDist(a > 180 ? 360 - a : a) + 0.5, 4.5)), nd.map((a) => at(a, wallDist(a > 180 ? 360 - a : a) + 4, wallHeight(180)))], '#ffffff');
+    const net = strip([nd.map((a) => at(a, wallDist(round(a)) + 0.5, low(round(a)))), nd.map((a) => at(a, wallDist(round(a)) + 4, wallHeight(180)))], '#ffffff');
     const nm = new THREE.Mesh(net, new THREE.MeshBasicMaterial({ color: '#1a2226', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false })); this.scene.add(nm);
     for (const [a, t] of [[-43.5, '330'], [-22, '380'], [0, '400'], [22, '380'], [43.5, '330']]) {
       const s = sign(t, 13, 6.5, { font: '700 220px "Barlow Condensed", sans-serif' }); s.position.copy(at(a, wallDist(a) - 0.6, 5.4)); s.rotation.y = facing(a); this.scene.add(s);
@@ -186,19 +189,20 @@ export class Stadium {
   }
   stands() {
     const parts = [], seats = [];
-    const deck = (path, d0, y0, rows, depth, rise, seat, fill) => {
+    let decks = 0; const deck = (path, d0, y0, rows, depth, rise, seat, fill) => {
+      const id = decks++, down = (p) => (id ? 0 : sunk(angleOf(p.x, p.z), 2.4));
       const lines = [];
       for (let r = 0; r < rows; r++) {
         const a = Stadium.offset(path, d0 + r * depth), b = Stadium.offset(path, d0 + (r + 1) * depth), y = y0 + r * rise;
-        a.forEach((p) => (p.y = y)); b.forEach((p) => (p.y = y));
+        for (const p of [...a, ...b]) p.y = y - down(p);
         lines.push(a, b);
-        // Seats along the row, with aisles left open.
-        let run = 0, next = 1.2;
+        // Seats along the row, with aisles left open. Every other row is shifted by half a seat.
+        let run = 0, next = 1.2 + (r % 2) * 1.25;
         const mid = Stadium.offset(path, d0 + (r + 0.5) * depth);
         for (let i = 0; i < mid.length - 1; i++) {
-          const L = mid[i].distanceTo(mid[i + 1]);
+          const p = mid[i], q = mid[i + 1], L = p.distanceTo(q); let turn = Math.atan2(p.z - q.z, q.x - p.x); if (Math.sin(turn) * p.x + Math.cos(turn) * p.z > 0) turn += Math.PI; // toward the field
           while (next < run + L) {
-            if (next % 44 > 4) { const p = mid[i].clone().lerp(mid[i + 1], (next - run) / L); seats.push([p.x, y, p.z, Math.random() < fill]); }
+            if (next % 44 > 4) { const e = p.clone().lerp(q, (next - run) / L), near = !id && e.z > 20 && Math.abs(e.x) < 44; seats.push({ x: e.x, y: y - down(e), z: e.z, turn, full: Math.random() < fill, near, block: near ? `near ${Math.floor(e.x / 22)} ${Math.floor(r / 6)}` : `${id} ${Math.floor(next / 44)}` }); }
             next += 2.5;
           }
           run += L;
@@ -207,7 +211,7 @@ export class Stadium {
       parts.push(strip(lines, seat));
       const back = Stadium.offset(path, d0 + rows * depth), top = y0 + rows * rise;
       parts.push(strip([back.map((p) => p.clone().setY(0)), back.map((p) => p.clone().setY(top + 4))], '#8b4a35'));
-      const f = Stadium.offset(path, d0); parts.push(strip([f.map((p) => p.clone().setY(y0 - 4)), f.map((p) => p.clone().setY(y0 + 0.2))], '#d8d2c0'));
+      const f = Stadium.offset(path, d0); parts.push(strip([f.map((p) => p.clone().setY(y0 - 4)), f.map((p) => p.clone().setY(y0 + 0.2 - down(p)))], '#d8d2c0'));
       return { back, top };
     };
     const main = []; for (let a = 47; a <= 313; a += 2) main.push(at(a, wallDist(a > 180 ? 360 - a : a)));
@@ -238,24 +242,7 @@ export class Stadium {
     }
     this.add(merge(parts));
 
-    // Crowd: one low-poly person drawn thousands of times.
-    const person = merge([paint(new THREE.BoxGeometry(1.35, 2.5, 0.8).translate(0, 1.2, 0), '#ffffff'), paint(new THREE.IcosahedronGeometry(0.48, 0).translate(0, 2.95, 0), '#e6b48c')]);
-    const people = seats.filter((s) => s[3]);
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-    m.onBeforeCompile = (s) => {
-      s.uniforms.uT = this.time; s.uniforms.uC = this.cheer;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT,uC;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          float r=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);
-          transformed.y+=max(0.,sin(uT*(7.+r*4.)+r*40.))*uC*1.3*step(r,.25+uC)+step(1.-uC*.8,r)*.7*uC; transformed.x+=sin(uT*1.3+r*50.)*.06;`);
-    };
-    const im = new THREE.InstancedMesh(person, m, people.length), o = new THREE.Object3D(), c = new THREE.Color();
-    const wear = ['#f1ede0', '#f1ede0', '#d9d4c3', '#a8322a', '#1f4a7a', '#2f6a50', '#d9a441', '#3b4650', '#7fa9c4', '#c4683a', '#e7c9a0', '#5b6b73'];
-    people.forEach(([x, y, z], i) => {
-      o.position.set(x, y, z); o.rotation.y = Math.atan2(-x, -60 - z); o.scale.setScalar(0.9 + Math.random() * 0.22); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
-      im.setColorAt(i, c.set(wear[Math.floor(Math.random() * wear.length)]).multiplyScalar(0.8 + Math.random() * 0.25));
-    });
-    im.frustumCulled = false; this.scene.add(im); this.crowd = people.length;
+    this.crowd = new Crowd(this.scene, seats, this.time);
   }
 
   board() {
@@ -319,5 +306,6 @@ export class Stadium {
       this.add(strip([a, b], col), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     }
   }
-  update(dt) { this.time.value += dt; this.cheer.value = Math.max(0, this.cheer.value - dt * 0.22); }
+  update(dt) { this.time.value += dt; this.crowd.update(dt); }
+  get cheer() { return this.crowd.cheer; }
 }

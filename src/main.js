@@ -6,8 +6,8 @@ import { Game } from './rules.js';
 import { Jump, Play, TICK, chargeIn, runnerXZ, stealers } from './play.js';
 import { makePitch, sampleAt } from './physics.js';
 import { bunt, buntSize, choosePitch, contact, cpuBunt, cpuBuntPlan, cpuSteal, cpuSwing, cursorSize, fatigue, throwAt } from './duel.js';
-import { CLIPS, Figure, PITCH_HOLD, PITCH_RELEASE, SWING_CONTACT, holdBunt, swingClip } from './figure.js';
-import { warm } from './body.js';
+import { CLIPS, Figure, PITCH_HOLD, PITCH_RELEASE, PITCH_TRAVEL, SWING_CONTACT, holdBunt, swingClip } from './figure.js';
+import { load } from './assets.js';
 import { Mirror } from './mirror.js';
 import { Online } from './online.js';
 import { cleanCode } from './link.js';
@@ -15,11 +15,11 @@ import { Stadium } from './stadium.js';
 import { hud, ord, ui } from './ui.js';
 import * as audio from './audio.js';
 
-const { sfx } = audio, rng = Math.random, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const { sfx } = audio, rng = Math.random, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), view = new THREE.Frustum(), VP = new THREE.Matrix4();
 const LAT = 0.11;            // seconds between the click and the bat meeting the ball
 const SWEET = [0.92, 1.05];  // best release range on the pitch meter
-const BOX_X = 2.85, MOUND_Y = 0.83;
-const UMP = { num: 0, skin: '#d9a273', ht: 72, wt: 225, soft: 0.7, look: { hair: 'short', hairColor: '#6b6660', stubble: 0.3, face: { jaw: 0.1, long: 0, nose: 0.05 } } };
+const BOX_X = 3, BOX_Z = -0.05, MOUND_Y = 0.83; // where the batter stands
+const UMP = { num: 0, skin: '#d9a273', ht: 72, wt: 225, soft: 0.7, look: { hair: 'short', hairColor: '#6b6660', stubble: 0.3, faces: [[2, 0.7], [0, 0.3]] } };
 const canvas = document.getElementById('view');
 
 const prefs = Object.assign({ you: 0, cpu: 1, mode: 'solo', level: 'rookie', innings: 3, side: 'bat', muted: false }, (() => { try { return JSON.parse(localStorage.getItem('full-count')) || {}; } catch { return {}; } })());
@@ -68,7 +68,7 @@ class Match {
 
   // ---- Setup ---------------------------------------------------------------
   demo() { // players in position behind the title screen
-    this.g = new Game({ away: TEAMS[prefs.you], home: TEAMS[prefs.cpu], innings: 3 }); this.clearFigs(); this.setField(); this.setBatter(); this.cast();
+    this.g = new Game({ away: TEAMS[prefs.you], home: TEAMS[prefs.cpu], innings: 3 }); this.stadium.crowd.wear(TEAMS[prefs.cpu]); this.clearFigs(); this.setField(); this.setBatter(); this.cast();
     this.stadium.drawBoard(null); this.stadium.focus(-41, 0, 46); this.camMode = 'menu'; this.cut = true;
   }
   cast() { // three of your players up front: the smallest, the heaviest and the tallest
@@ -79,7 +79,7 @@ class Match {
   start(o) { // o: the agreed settings of an online game
     save(); audio.unlock();
     if (!o) { const you = TEAMS[prefs.you], cpu = TEAMS[prefs.cpu], h = prefs.side === 'bat' ? 0 : 1; o = { teams: h ? [cpu, you] : [you, cpu], you: h, two: prefs.mode === 'versus', level: prefs.level, innings: prefs.innings }; }
-    this.you = o.you; this.two = !!o.two; this.net = o.net || null; this.level = LEVELS[o.level]; this.g = new Game({ away: o.teams[0], home: o.teams[1], innings: o.innings }); ui.net('');
+    this.you = o.you; this.two = !!o.two; this.net = o.net || null; this.level = LEVELS[o.level]; this.g = new Game({ away: o.teams[0], home: o.teams[1], innings: o.innings }); this.stadium.crowd.wear(o.teams[1]); ui.net('');
     this.clearFigs(); this.timers = []; this.jogs = this.jump = this.buntAt = this.plan = null; this.paused = false; this.last = null; document.getElementById('btn-pause').textContent = this.net ? 'Menu' : 'Pause'; this.expected = 91; this.seen = { bat: 0, pitch: 0 };
     document.getElementById('menu').hidden = true; ui.show(true); audio.sfx.organ(0); const go = () => { ui.call('Play ball', '', 1.6); this.next(true); };
     if (this.two) { this.phase = 'dead'; this.jogs = this.jump = null; ui.score(this.g); this.seats('Two players, one screen', go); } else go();
@@ -122,7 +122,7 @@ class Match {
   }
   setBatter() {
     const b = this.g.batter, f = this.bfig = this.fig(b, this.g.half), L = b.bats === 'L';
-    f.root.visible = true; f.reach = null; f.run = 0; f.setMirror(L); f.gear({ helmet: true, bat: true, glove: false }); f.place(L ? BOX_X : -BOX_X, -0.75, L ? -Math.PI / 2 : Math.PI / 2); f.setBase('stance', true);
+    f.root.visible = true; f.reach = null; f.run = 0; f.setMirror(L); f.gear({ helmet: true, bat: true, glove: false }); f.place(L ? BOX_X : -BOX_X, BOX_Z, L ? -Math.PI / 2 : Math.PI / 2); f.setBase('stance', true);
   }
 
   // ---- Between pitches -----------------------------------------------------
@@ -231,7 +231,7 @@ class Match {
     const g = this.g, s = this.spec, p = this.pitch = makePitch(s); this.stuff = s.stuff; this.phase = 'flight'; this.pt = 0; this.crossed = false; this.hit = null; this.swing = null; this.last = p.type; this.trailPts.length = 0;
     this.flow = this.humanBats ? this.level.flow : this.net ? p.T / (p.T / this.level.flow + this.net.lag) : 0.74; this.flight = p.T / this.flow; this.target.visible = false;
     this.ball.getWorldPosition(this.hand || (this.hand = V())); const o = p.at(0); this.hand.sub(V(o.x, o.y, o.z)); // from the pitcher's hand onto its path
-    const P = this.dfig.P; P.onEnd = () => { P.rebase(4.3); P.root.position.y = 0; P.setBase('ready'); };
+    const P = this.dfig.P; P.onEnd = () => { P.rebase(PITCH_TRAVEL); P.root.position.y = 0; P.setBase('ready'); };
     if (this.plan && g.strikes < 2) { this.buntAt = cpuBunt({ pitch: p, batter: g.batter, level: this.level, rng }); this.bunting = true; }
     this.bfig.setBase(this.bunting ? 'bunt' : 'load');
     if (!this.humanBats && !this.bunting && !this.net) {
@@ -357,7 +357,7 @@ class Match {
     const p = this.play, b = p.ball, bp = V(b.x, b.y, b.z);
     if (this.phase !== 'homer') this.ball.position.copy(bp);
     for (const f of p.fielders) {
-      const g = this.dfig[f.pos], v = Math.hypot(f.vx, f.vz); g.root.position.set(f.x, f.pos === 'P' ? this.moundY(f.x, f.z) : 0, f.z); g.run = p.over ? 0 : v; g.throwing = Math.max(0, (g.throwing || 0) - dt);
+      const g = this.dfig[f.pos], v = Math.hypot(f.vx, f.vz); g.root.position.set(f.x, f.pos === 'P' ? this.moundY(f.x, f.z) : 0, f.z); g.run = p.over && this.phase !== 'homer' ? 0 : v; g.throwing = Math.max(0, (g.throwing || 0) - dt);
       const near = Math.hypot(b.x - f.x, b.z - f.z);
       if (g.throwing > 0) { const B = BASES[g.throwAt]; g.face(B.x, B.z, dt, 22); }
       else if (v > 2.5) g.face(f.x + f.vx, f.z + f.vz, dt, 12); else g.face(b.x, b.z, dt, 9);
@@ -402,6 +402,7 @@ class Match {
   }
   stepHomer(dt) {
     const p = this.play; p.tt += dt; const q = sampleAt(p.tr0, p.tt); if (p.tt * 60 < p.tr0.samples.length) this.ball.position.set(q.x, q.y, q.z); else this.ball.visible = false;
+    for (const f of p.fielders) { const h = POSITIONS[f.pos], x = h.x - f.x, z = h.z - f.z, d = Math.hypot(x, z), v = d > 1 && this.camT > 0.9 ? 7 / d : 0; f.vx = x * v; f.vz = z * v; f.x += f.vx * dt; f.z += f.vz * dt; } // the fielders walk back to their places, off the bags
     for (const r of p.runners) if (r.state === 'on') { r.v = 19; r.dir = 1; r.s += (19 * dt) / 90; if (r.s >= 4) { r.s = 4; r.state = 'scored'; } }
     this.syncPlay(dt); if (!this.ball.visible) for (const f of p.fielders) this.dfig[f.pos].setBase('stand');
   }
@@ -436,7 +437,7 @@ class Match {
     const rem = this.follows && this.net.rem; if (rem?.swing && !this.swing) this.theirSwing(rem.swing);
     if (rem && !rem.cross && !this.crossed) this.pt = Math.min(this.pt, p.T - 0.002); // the batter's answer is still on its way
     if (!this.crossed && this.pt >= p.T) { this.cross(); if (this.phase !== 'flight') return; }
-    const b = p.at(this.pt), h = clamp(1 - this.pt / 0.13, 0, 1) ** 2; this.ball.position.set(b.x + this.hand.x * h, b.y + this.hand.y * h, b.z + this.hand.z * h);
+    const b = p.at(this.pt), h = clamp(1 - this.pt / 0.17, 0, 1) ** 2; this.ball.position.set(b.x + this.hand.x * h, b.y + this.hand.y * h, b.z + this.hand.z * h);
     if (this.humanBats && !this.crossed && this.pt / p.T > this.level.marker) { this.spot.visible = true; this.spot.position.set(p.tx, p.ty, PLATE_Z); }
     const c = this.dfig.C, end = p.at(p.T * 1.06); c.reach = this.clampReach(c.toLocal(V(end.x, end.y, 3.3), V())); c.reachK = clamp(this.pt / p.T * 1.6 - 0.3, 0, 1);
     if (this.crossed && b.z >= 2.9) { this.ball.position.set(b.x, b.y, 2.9); this.judge(); }
@@ -470,7 +471,10 @@ class Match {
     const off = this.camMode === 'menu' && innerWidth > 900 ? -Math.min(560, innerWidth) / 2 : 0;
     if (off) c.setViewOffset(innerWidth, innerHeight, off, 0, innerWidth, innerHeight); else c.clearViewOffset(); // also updates the projection
   }
-  draw() { for (const f of [...this.figs.values(), this.ump]) if (f.root.visible) f.detail(this.cam, innerHeight * this.dpr); this.renderer.render(this.scene, this.cam); }
+  draw() {
+    const c = this.cam, px = innerHeight * this.dpr; c.updateMatrixWorld(); view.setFromProjectionMatrix(VP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    for (const f of [...this.figs.values(), this.ump]) if (f.root.visible) f.detail(c, px, view); this.stadium.crowd.detail(c, px, view); this.renderer.render(this.scene, c);
+  }
   resize() { this.aspect = innerWidth / innerHeight; this.cam.aspect = this.aspect; this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(innerWidth, innerHeight, false); this.cam.updateProjectionMatrix(); }
 
   // ---- Input ---------------------------------------------------------------
@@ -513,12 +517,18 @@ class Match {
 
 // ---- Boot --------------------------------------------------------------------
 try { await Promise.race([Promise.all(['400 60px Yellowtail', '700 60px "Barlow Condensed"', '800 60px "Barlow Condensed"', '600 60px "Barlow Condensed"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* use fallback fonts */ }
+const reload = [['Try again', () => location.reload(), true]], wait = document.getElementById('loading');
+try { await load((k) => { wait.querySelector('progress').value = k; }); } catch (e) {
+  console.error(e); wait.remove(); document.getElementById('setup').hidden = true; ui.modal('The players did not load', '<p>The file with the players could not be downloaded. Check your connection, then try again.</p>', reload); throw e;
+}
 let M;
 try { M = new Match(); } catch (e) {
-  console.error(e); document.getElementById('loading').remove(); document.getElementById('menu').hidden = true;
-  ui.modal('3D graphics are off', '<p>Full Count needs WebGL. Turn on hardware acceleration in your browser settings, then reload the page.</p>', [['Reload', () => location.reload(), true]]); throw e;
+  console.error(e); wait.remove(); document.getElementById('menu').hidden = true;
+  ui.modal('3D graphics are off', '<p>Full Count needs WebGL. Turn on hardware acceleration in your browser settings, then reload the page.</p>', reload); throw e;
 }
-window.fullCount = M; audio.mute(prefs.muted); document.getElementById('loading').remove();
+// Prepare the graphics programs while the loading bar is still up; a slow one is not worth waiting for.
+await Promise.race([M.renderer.compileAsync(M.scene, M.cam).catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
+window.fullCount = M; audio.mute(prefs.muted); wait.remove();
 ui.menu(prefs, () => (prefs.mode === 'online' ? (save(), audio.unlock(), new Online(M, prefs).create()) : M.start()), () => M.demo(), () => { audio.unlock(); new Online(M, prefs).ask(); });
 // A game link opens straight into that game.
 const invited = () => { const c = cleanCode((location.hash.match(/^#join=(.+)$/) || [])[1] || ''); if (c && M.phase === 'menu' && !ui.open) new Online(M, prefs).join(c); }; addEventListener('hashchange', invited); invited();
@@ -553,9 +563,8 @@ document.addEventListener('visibilitychange', () => { if (M.net) M.net.presence(
 
 let prev = performance.now(), slow = 0, n = 0;
 function loop(now) {
-  requestAnimationFrame(loop); if (M.manual) return; const busy = M.phase === 'menu' && warm() > 0; const raw = (now - prev) / 1000; prev = now; M.frame(Math.min(raw, 0.05));
-  // Lower the resolution a step if the computer can't keep up.
-  if (busy) { slow = n = 0; return; } // still sculpting the players, so these frames don't count
-  slow += raw; if (++n === 90) { if (slow / n > 0.024 && slow / n < 0.5 && M.dpr > 0.8) { M.dpr = Math.max(0.75, M.dpr * 0.82); M.resize(); } slow = n = 0; }
+  requestAnimationFrame(loop); if (M.manual) return; const raw = (now - prev) / 1000; prev = now; M.frame(Math.min(raw, 0.05));
+  // Lower the resolution a step if the computer can't keep up. One long pause is not enough to count.
+  slow += Math.min(raw, 0.1); if (++n === 90) { if (slow / n > 0.024 && slow / n < 0.5 && M.dpr > 0.8) { M.dpr = Math.max(0.75, M.dpr * 0.82); M.resize(); } slow = n = 0; }
 }
 requestAnimationFrame(loop);

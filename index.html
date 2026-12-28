@@ -51,6 +51,7 @@
     <h1>Full Count</h1>
     <svg viewBox="0 0 420 44" aria-hidden="true"><path d="M4 30C90 10 230 2 412 6 330 14 250 20 196 42c10-12 18-17 28-21C150 18 70 22 4 30z"/></svg>
   </div>
+  <div id="loading" role="status"><label>Getting the players ready<progress max="1" value="0"></progress></label></div>
   <form id="setup">
     <div class="pick" id="pick-you"></div>
     <div class="pick" id="pick-cpu"></div>
@@ -66,7 +67,6 @@
 </main>
 
 <div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
-<p id="loading">Getting the field ready</p>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
