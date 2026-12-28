@@ -114,4 +114,21 @@ export class Game {
     if (t.pitchers[i].used) return false;
     t.pi = i; t.pitchers[i].used = true; return true;
   }
+
+  // The whole game as plain numbers, for sending to the other player.
+  save() {
+    const at = (p) => (p ? this.bat.lineup.indexOf(p) : -1);
+    return {
+      i: this.inning, h: this.half, c: [this.balls, this.strikes, this.outs], b: this.bases.map(at), l: this.line.map((a) => [...a]), s: [...this.score], n: [...this.hits], e: [...this.errors], w: this.over ? this.winner : -1,
+      t: this.teams.map((t) => ({ p: t.pi, s: t.spot, l: t.lineup.map((p) => Object.values(p.st)), a: t.pitchers.map((p) => [p.pitches, p.used ? 1 : 0, ...Object.values(p.st)]) })),
+    };
+  }
+  // Everything is forced to a small whole number: it may come from another computer.
+  load(d) {
+    const n = (v, top = 999) => Math.min(top, Math.max(0, Math.trunc(+v) || 0)), pair = (a) => [n(a[0]), n(a[1])], fill = (st, v) => Object.keys(st).forEach((k, i) => (st[k] = n(v[i])));
+    this.inning = Math.max(1, n(d.i)); this.half = n(d.h, 1); this.balls = n(d.c[0], 3); this.strikes = n(d.c[1], 2); this.outs = n(d.c[2], 3); this.score = pair(d.s); this.hits = pair(d.n); this.errors = pair(d.e);
+    this.line = [0, 1].map((t) => Array.from(d.l[t].slice(0, 99), (v) => n(v))); this.over = d.w === 0 || d.w === 1; this.winner = this.over ? d.w : -1;
+    this.teams.forEach((t, i) => { const q = d.t[i]; t.pi = n(q.p, 3); t.spot = n(q.s, 8); t.lineup.forEach((p, k) => fill(p.st, q.l[k])); t.pitchers.forEach((p, k) => { const [c, u, ...st] = q.a[k]; p.pitches = n(c); p.used = !!u; fill(p.st, st); }); });
+    this.bases = [0, 1, 2].map((i) => this.bat.lineup[d.b[i]] || null);
+  }
 }

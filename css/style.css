@@ -73,6 +73,7 @@ legend { padding: 0 0 5px; font-size: 15px; color: var(--dim); }
 .lamps i { width: 15px; height: 15px; border-radius: 50%; background: var(--deep); }
 .lamps span:nth-child(1) i.on { background: var(--ball); } .lamps span:nth-child(2) i.on { background: var(--lamp); } .lamps span:nth-child(3) i.on { background: var(--out); }
 .corner { position: absolute; right: 20px; top: 20px; background: var(--board); }
+#net { position: absolute; right: 20px; top: 72px; margin: 0; background: var(--board); padding: 3px 10px; font-size: 15px; color: var(--dim); } #net:empty { display: none; } #net.warn { color: var(--lamp); }
 #duel { position: absolute; left: 20px; bottom: 20px; background: var(--board); padding: 10px 16px 12px; border-left: 6px solid var(--trim, var(--clay)); max-width: 300px; }
 #duel p { margin: 0; display: grid; grid-template-columns: 58px 1fr; gap: 8px; align-items: baseline; }
 #duel p + p { margin-top: 5px; }
@@ -122,6 +123,15 @@ legend { padding: 0 0 5px; font-size: 15px; color: var(--dim); }
 #hud.two #running { right: auto; left: 50%; transform: translateX(-50%); } #hud.two.running #duel { display: none; }
 #hud.two #signs [data-s="bunt"] kbd { display: none; }
 
+/* ---- Online: inviting and joining ---- */
+.pick .t.guest { grid-column: 1 / -1; background: var(--deep); border-color: var(--lift); }
+.field { width: 100%; font: 600 17px/1.2 var(--txt); color: var(--chalk); background: var(--deep); border: 2px solid var(--lift); border-radius: 4px; padding: 12px 14px; margin: 0 0 14px; user-select: text; -webkit-user-select: text; }
+.field:focus { outline: 3px solid var(--lamp); outline-offset: 1px; } .field.big { font: 700 42px/1 var(--num); letter-spacing: .12em; text-transform: uppercase; max-width: 320px; display: block; margin-top: 8px; }
+.sheet .code { font: 700 clamp(56px, 11vh, 84px)/1 var(--num); letter-spacing: .06em; color: var(--lamp); margin: 4px 0 14px; user-select: text; -webkit-user-select: text; } .pick-text { user-select: text; -webkit-user-select: text; }
+#net-status { min-height: 1.45em; color: var(--dim); } #net-note:empty { display: none; } #net-note { color: var(--lamp); }
+.clubs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 6px 0 10px; }
+.clubs button { background: var(--main); border-inline: 6px solid var(--trim); text-align: left; padding: 12px 16px; } .clubs button:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--chalk); } .clubs small { display: block; font-size: 15px; font-weight: 500; } .clubs b { font: 400 34px/1.1 var(--script); }
+
 /* ---- Modal ---- */
 .seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
 .seats > div { background: var(--deep); border-top: 8px solid var(--main); padding: 4px 18px 12px; } .seats h3 { font: 700 30px/1.1 var(--num); margin: 12px 0 2px; }
@@ -148,6 +158,7 @@ thead th { color: var(--dim); font-weight: 600; } tbody tr { border-top: 1px sol
   #bug { left: 10px; top: 10px; } #bug .team { height: 36px; grid-template-columns: 7px 50px 40px; } #bug .team span { font-size: 22px; line-height: 36px; } #bug .team b { font-size: 27px; line-height: 36px; }
   #bug .diamond { width: 60px; height: 60px; } .corner { right: 10px; top: 10px; }
   #duel { left: 10px; bottom: 10px; padding: 7px 10px; max-width: 190px; } #duel p { grid-template-columns: 1fr; gap: 0; } #duel small, #duel em, #duel .size { display: none; } #duel .tank { grid-column: 1; } #duel b { font-size: 18px; }
+  #net { right: 10px; top: 58px; font-size: 14px; } #net:not(:empty) ~ #read { top: 94px; }
   #hint { display: none; } #read { right: 10px; bottom: auto; top: 70px; }
   #pitches { bottom: 84px; left: 10px; right: 138px; transform: none; flex-wrap: wrap; } #pitches button { min-width: 0; flex: 1 1 30%; padding: 8px 4px; font-size: 15px; } #pitches small { display: none; }
   #meter { bottom: 230px; } #throws { right: 14px; bottom: 20px; } #running { right: 10px; bottom: 10px; flex-direction: column; } #running kbd { display: none; } #touch-act { right: 10px; bottom: 20px; }

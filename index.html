@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Full Count</title>
-<meta name="claude:search" content="Full Count is a 3D baseball game for one player against the computer, or two players sharing a screen. You pitch, hit, field and run the bases in a sunlit ballpark with a hand-painted green scoreboard. Pick a team, three difficulty levels and 3, 6 or 9 innings. An arcade sports game, like a simple console baseball title.">
-<meta name="description" content="Full Count is a 3D baseball game for your browser. Play the computer or a friend: pitch, hit, bunt, steal, field and run the bases.">
+<meta name="claude:search" content="Full Count is a 3D baseball game for one player against the computer, or two players sharing a screen or playing online. You pitch, hit, field and run the bases in a sunlit ballpark with a hand-painted green scoreboard. Pick a team, three difficulty levels and 3, 6 or 9 innings. An arcade sports game, like a simple console baseball title.">
+<meta name="description" content="Full Count is a 3D baseball game for your browser. Play the computer, or a friend online: pitch, hit, bunt, steal, field and run the bases.">
 <meta property="og:title" content="Full Count: 3D baseball">
-<meta property="og:description" content="Play the computer or a friend. Pitch, hit, bunt, steal, field and run the bases.">
+<meta property="og:description" content="Play the computer, or a friend online. Pitch, hit, bunt, steal, field and run the bases.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://robertorenz.github.io/3DBaseball/">
 <meta property="og:image" content="https://robertorenz.github.io/3DBaseball/docs/title.jpg">
@@ -30,7 +30,8 @@
     </div>
     <div class="lamps"><span>B<i></i><i></i><i></i></span><span>S<i></i><i></i></span><span>O<i></i><i></i></span></div>
   </section>
-  <button id="btn-pause" class="corner" aria-label="Pause">Pause</button>
+  <button id="btn-pause" class="corner" >Pause</button>
+  <p id="net" role="status"></p>
   <section id="duel" aria-live="off"></section>
   <div id="call" role="status" aria-live="polite"><b></b><span></span></div>
   <div id="read"></div>
@@ -60,7 +61,7 @@
       <fieldset><legend>Innings</legend><div class="seg" id="opt-innings"></div></fieldset>
     </div>
     <p class="note" id="level-note"></p>
-    <div class="go"><button type="submit" class="primary">Play ball</button><button type="button" id="btn-how">How to play</button></div>
+    <div class="go"><button type="submit" class="primary" id="go">Play ball</button><button type="button" id="btn-join" hidden>Join game</button><button type="button" id="btn-how">How to play</button></div>
   </form>
 </main>
 

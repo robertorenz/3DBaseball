@@ -8,6 +8,9 @@ import { makePitch, sampleAt } from './physics.js';
 import { bunt, buntSize, choosePitch, contact, cpuBunt, cpuBuntPlan, cpuSteal, cpuSwing, cursorSize, fatigue, throwAt } from './duel.js';
 import { CLIPS, Figure, PITCH_HOLD, PITCH_RELEASE, SWING_CONTACT, holdBunt, swingClip } from './figure.js';
 import { warm } from './body.js';
+import { Mirror } from './mirror.js';
+import { Online } from './online.js';
+import { cleanCode } from './link.js';
 import { Stadium } from './stadium.js';
 import { hud, ord, ui } from './ui.js';
 import * as audio from './audio.js';
@@ -29,7 +32,7 @@ class Match {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(35, 1, 1, 6000);
     this.stadium = new Stadium(this.scene); this.figs = new Map(); this.timers = []; this.phase = 'menu'; this.paused = false;
     this.aim = { x: 0, y: 2.5 }; this.keys = new Set(); this.dpr = Math.min(devicePixelRatio || 1, 2); this.pick = 'fastball'; this.seen = { bat: 0, pitch: 0 };
-    this.look = V(); this.pos = V(); this.camMode = 'menu'; this.cut = true; this.auto = false; this.two = false;
+    this.look = V(); this.pos = V(); this.camMode = 'menu'; this.cut = true; this.auto = false; this.two = false; this.net = null;
     this.props(); this.resize(); this.demo();
   }
 
@@ -73,19 +76,27 @@ class Match {
     const heavy = take((p) => p.wt), small = take((p) => -p.ht), tall = take((p) => p.ht);
     [[small, -3.3, 0.32, 'hip', {}], [heavy, 0.1, 0.05, 'bat', { bat: true, glove: false }], [tall, 3.5, -0.3, 'hip', {}]].forEach(([p, x, yaw, base, gear]) => { const f = this.fig(p, 0); f.root.visible = true; f.setMirror(false); f.gear(gear); f.reach = null; f.run = 0; f.place(-41.6 + x, 12.6, yaw); f.setBase(base, true); });
   }
-  start() {
+  start(o) { // o: the agreed settings of an online game
     save(); audio.unlock();
-    const you = TEAMS[prefs.you], cpu = TEAMS[prefs.cpu]; this.you = prefs.side === 'bat' ? 0 : 1; this.two = prefs.mode === 'versus'; this.level = LEVELS[prefs.level];
-    this.g = new Game({ away: this.you ? cpu : you, home: this.you ? you : cpu, innings: prefs.innings });
-    this.clearFigs(); this.timers = []; this.last = null; this.expected = 91; this.seen = { bat: 0, pitch: 0 };
+    if (!o) { const you = TEAMS[prefs.you], cpu = TEAMS[prefs.cpu], h = prefs.side === 'bat' ? 0 : 1; o = { teams: h ? [cpu, you] : [you, cpu], you: h, two: prefs.mode === 'versus', level: prefs.level, innings: prefs.innings }; }
+    this.you = o.you; this.two = !!o.two; this.net = o.net || null; this.level = LEVELS[o.level]; this.g = new Game({ away: o.teams[0], home: o.teams[1], innings: o.innings }); ui.net('');
+    this.clearFigs(); this.timers = []; this.jogs = this.jump = this.buntAt = this.plan = null; this.paused = false; this.last = null; document.getElementById('btn-pause').textContent = this.net ? 'Menu' : 'Pause'; this.expected = 91; this.seen = { bat: 0, pitch: 0 };
     document.getElementById('menu').hidden = true; ui.show(true); audio.sfx.organ(0); const go = () => { ui.call('Play ball', '', 1.6); this.next(true); };
     if (this.two) { this.phase = 'dead'; this.jogs = this.jump = null; ui.score(this.g); this.seats('Two players, one screen', go); } else go();
   }
-  quit() { this.timers = []; this.phase = 'menu'; this.play = null; this.paused = false; this.hideProps(); ui.close(); ui.show(false); document.getElementById('menu').hidden = false; canvas.classList.remove('aim'); this.demo(); audio.hush(false); }
+  quit() { this.net?.leave(); this.net = null; ui.net(''); this.timers = []; this.phase = 'menu'; this.play = null; this.paused = false; this.hideProps(); ui.close(); ui.show(false); document.getElementById('menu').hidden = false; canvas.classList.remove('aim'); this.demo(); audio.hush(false); }
+  // Online: stop while the connection is down, and start again from a saved pitch.
+  freeze() { if (this.phase === 'charge') this.dfig.P.holdAt = Infinity; this.paused = true; this.keys.clear(); ui.meter(null); }
+  resync(s) {
+    this.g.load(s.g); this.timers = []; this.jogs = this.jump = this.charge = this.play = this.plan = null; this.paused = false; this.phase = 'dead'; this.hideProps(); ui.close(); ui.mode('');
+    if (this.net) { this.net.n = s.k - 1; this.net.readyAt = -1; this.net.queue = []; } document.getElementById('btn-pause').textContent = this.net ? 'Menu' : 'Pause'; ui.call('Play ball', '', 1.4); this.next();
+  }
+  refresh() { this.setField(); this.setBatter(); ui.score(this.g); ui.duel(this.g); }
   after(t, fn) { this.timers.push({ t, fn }); }
   get humanBats() { return !this.auto && (this.two || this.g.half === this.you); }
   get humanField() { return !this.auto && (this.two || this.g.half !== this.you); }
   get moundView() { return this.humanField && !this.two; } // two players share the hitter's view
+  get follows() { return !!this.net && this.humanField; } // online, the batter's computer runs the play
   who2(half) { return `Player ${half === this.you ? 1 : 2}`; }
   // Two players: says who takes the mouse and who takes the keyboard.
   seats(title, go) {
@@ -116,13 +127,13 @@ class Match {
 
   // ---- Between pitches -----------------------------------------------------
   next(first) {
-    const g = this.g; this.play = null; this.pitch = null; this.swing = null; this.trailPts.length = 0; this.drop.visible = this.who.visible = false; this.jump = null; this.wantSteal = null; this.bunting = this.crossed = false; this.squareT = 0; this.runT = 0;
+    const g = this.g; this.play = null; this.pitch = null; this.swing = null; this.trailPts.length = 0; this.drop.visible = this.who.visible = false; this.jump = null; this.wantSteal = null; this.bunting = this.crossed = false; this.squareT = 0; this.runT = 0; this.net?.step();
     if (g.over) return this.finish();
     if (g.sideOver) return this.sideChange();
-    if (!this.humanField && fatigue(g.pitcher) > 0.5) { const i = g.field.pitchers.findIndex((p) => !p.used); if (i > 0) { g.changePitcher(1 - g.half, i); ui.call('Pitching change', `${g.pitcher.name} comes in`); } }
+    if (!this.humanField && !this.net && fatigue(g.pitcher) > 0.5) { const i = g.field.pitchers.findIndex((p) => !p.used); if (i > 0) { g.changePitcher(1 - g.half, i); ui.call('Pitching change', `${g.pitcher.name} comes in`); } }
     this.setField(); this.setBatter(); this.stadium.focus(0, -26, 46);
     this.phase = 'set'; this.spec = null; this.charge = null; this.phaseT = 0; ui.score(g); ui.duel(g); ui.read(); this.stadium.drawBoard(g, `${g.batter.name} at bat`);
-    if (!g.balls && !g.strikes) this.plan = this.humanBats ? null : cpuBuntPlan({ g, rng });
+    if (!g.balls && !g.strikes) this.plan = this.humanBats || this.net ? null : cpuBuntPlan({ g, rng });
     this.camMode = this.moundView ? 'pitch' : 'bat'; this.cut = true; this.ump.root.visible = this.camMode === 'pitch';
     this.zone.visible = true; this.spot.visible = this.mark.visible = false; this.cursor.visible = this.humanBats; this.target.visible = this.moundView; canvas.classList.toggle('aim', !this.auto);
     this.ball.visible = true; ui.mode(this.humanBats && 'batting', this.humanField && 'pitching', this.two && 'two'); ui.pitches(this.two ? '' : this.pick, (k) => this.choose(k)); this.signs();
@@ -130,11 +141,12 @@ class Match {
     if (this.two) ui.hint(this.seen.pitch++ < 4 ? 'Pitcher: <kbd>1</kbd>to<kbd class="r">5</kbd>picks the pitch. Hold <kbd>W A S D</kbd>to aim, then hold and release <kbd>Space</kbd>' : '');
     else if (this.humanField) {
       const tired = fatigue(g.pitcher) > 0.45 && g.field.pitchers.some((p) => !p.used);
-      ui.hint(tired ? 'Your pitcher is tiring. Press <kbd>B</kbd> for the bullpen.' : this.seen.pitch++ < 5 ? 'Choose a pitch and aim. Hold the mouse button, then let go in the green.' : '');
+      this.tip = tired ? 'Your pitcher is tiring. Press <kbd>B</kbd> for the bullpen.' : this.seen.pitch++ < 5 ? 'Choose a pitch and aim. Hold the mouse button, then let go in the green.' : ''; ui.hint(this.tip);
     } else {
       ui.hint(this.humanBats && this.seen.bat++ < 5 ? 'Move the target onto the ball and click just before it arrives. Right click swings harder.' : this.humanBats && stealers(g.bases).length && !this.seen.steal && (this.seen.nudge = (this.seen.nudge || 0) + 1) < 4 ? 'You have a runner on. Press <kbd>E</kbd>to steal the next base.' : '');
-      this.after(first ? 2 : 0.9 + rng() * 0.7, () => this.windup(choosePitch({ pitcher: g.pitcher, balls: g.balls, strikes: g.strikes, batter: g.batter, last: this.last, level: this.level, rng })));
+      if (!this.net) this.after(first ? 2 : 0.9 + rng() * 0.7, () => this.windup(choosePitch({ pitcher: g.pitcher, balls: g.balls, strikes: g.strikes, batter: g.batter, last: this.last, level: this.level, rng })));
     }
+    this.net?.set();
   }
   sideChange() {
     const g = this.g; this.phase = 'dead'; this.hideProps(); ui.mode(''); ui.hint(''); ui.read(); canvas.classList.remove('aim'); this.camMode = 'crane'; this.cut = true; this.craneT = 0; this.stadium.focus(0, -120, 240);
@@ -144,18 +156,32 @@ class Match {
   finish() {
     const g = this.g; this.phase = 'over'; this.hideProps(); ui.mode(''); ui.hint(''); ui.read(); canvas.classList.remove('aim'); this.camMode = 'crane'; this.cut = true; this.craneT = 0;
     this.stadium.drawBoard(g, 'Final'); this.stadium.focus(0, -120, 240); const won = this.two || g.winner === this.you; if (won) { this.stadium.cheer.value = 1; sfx.cheer(1, 3); sfx.organ(0); } else sfx.groan();
-    ui.modal(this.two ? `${this.who2(g.winner)} wins` : won ? 'You win' : 'You lose', `<p>${g.teams[g.winner].info.name} beat the ${g.teams[1 - g.winner].info.name}, ${Math.max(...g.score)} to ${Math.min(...g.score)}${g.inning > g.innings ? ` in ${g.inning} innings` : ''}.</p>${ui.boxScore(g, this.two ? [this.you, 1 - this.you] : [this.you])}`,
-      [['Play again', () => { ui.close(); this.start(); }, true], ['Change teams', () => this.quit()]]);
+    this.net?.over();
+    ui.modal(this.two ? `${this.who2(g.winner)} wins` : won ? 'You win' : 'You lose', `<p>${g.teams[g.winner].info.name} beat the ${g.teams[1 - g.winner].info.name}, ${Math.max(...g.score)} to ${Math.min(...g.score)}${g.inning > g.innings ? ` in ${g.inning} innings` : ''}.</p>${this.net ? '<p id="net-note" role="status"></p>' : ''}${ui.boxScore(g, this.two ? [this.you, 1 - this.you] : [this.you])}`,
+      [['Play again', () => { if (this.net) return this.net.askAgain(); ui.close(); this.start(); }, true], [this.net ? 'Leave game' : 'Change teams', () => this.quit()]]);
   }
 
   // ---- Pitching ------------------------------------------------------------
   choose(k) { if (this.phase === 'set' || this.phase === 'menu') { this.pick = k; ui.pitches(this.two ? '' : k); sfx.click(); } }
-  beginCharge() { if (this.phase !== 'set' || !this.humanField || this.phaseT < 0.25) return; this.phase = 'charge'; this.charge = 0; this.dfig.P.play(CLIPS.pitch, { holdAt: PITCH_HOLD }); ui.hint(''); this.offense(0.37); }
+  beginCharge() { if (this.phase !== 'set' || !this.humanField || this.phaseT < 0.25 || (this.net && !this.net.clear)) return; this.net?.send('wind'); this.phase = 'charge'; this.charge = 0; this.dfig.P.play(CLIPS.pitch, { holdAt: PITCH_HOLD }); ui.hint(''); if (!this.net) this.offense(0.37); }
   endCharge() {
-    if (this.phase !== 'charge') return; const m = this.charge, g = this.g; this.charge = null; ui.meter(null); if (this.two) this.secretAim();
+    if (this.phase !== 'charge' || this.charge === null || this.paused) return; const m = this.charge, g = this.g; this.charge = null; ui.meter(null); if (this.two) this.secretAim();
     const low = Math.max(0, SWEET[0] - m), high = Math.max(0, m - SWEET[1]), clean = !low && !high;
     this.spec = throwAt({ pitcher: g.pitcher, type: this.pick, x: (this.two ? this.aim2 : this.aim).x, y: (this.two ? this.aim2 : this.aim).y, miss: clean ? 0.1 : 0.14 + low * 0.45 + high * 5, effort: clamp(m / SWEET[0], 0.3, 1), rng });
+    this.net?.send('pitch', { s: this.spec });
     this.release = clean ? 'Clean release' : low ? 'Released early' : 'Overthrown'; this.dfig.P.holdAt = Infinity; this.phase = 'windup';
+  }
+  // Online: what the other player did, as it arrives.
+  theirWindup() { if (this.phase !== 'set') return; this.phase = 'charge'; this.charge = null; this.dfig.P.play(CLIPS.pitch, { holdAt: PITCH_HOLD }); ui.hint(''); this.offense(0.37); }
+  theirPitch(spec) { this.theirWindup(); if (this.phase !== 'charge') return; this.spec = spec; this.dfig.P.holdAt = Infinity; this.phase = 'windup'; }
+  theirBunt(on) { if (!['set', 'charge', 'windup', 'flight'].includes(this.phase)) return; this.bunting = on; this.bfig.setBase(on ? 'bunt' : this.phase === 'flight' ? 'load' : 'stance'); }
+  theirSteal(list) {
+    const from = list.map((r) => r[0]).filter((b) => this.g.bases[b - 1]); if (!from.length || this.jump) return; this.runT = 0; this.breakFor(from);
+    for (const r of this.jump.list) r.wait = clamp(+list.find((q) => q[0] === r.start)[1] || 0, 0, 3);
+  }
+  theirSwing(s) {
+    const p = this.pitch, left = (p.T - this.pt) / this.flow, meet = V(s.c.hit ? p.tx : s.bat.x, s.c.hit ? p.ty : s.bat.y, PLATE_Z + 0.1); this.bunting = false; this.swing = { ...s, at: 0, done: true };
+    this.bfig.play(swingClip(this.bfig.toLocal(meet, V())), { speed: s.c.hit ? SWING_CONTACT / clamp(left, 0.05, 0.6) : 1 }); sfx.swish(); if (s.c.hit) this.hit = s.c;
   }
   windup(spec) { this.spec = spec; this.phase = 'windup'; this.dfig.P.play(CLIPS.pitch); this.offense(0); }
   // Two players: the pitcher aims with held keys, so nothing shows on screen.
@@ -172,6 +198,7 @@ class Match {
   }
   breakFor(from) {
     this.jump = new Jump({ bases: this.g.bases, from, rng, delay: this.runT });
+    if (this.net && this.humanBats) this.net.send('jump', { l: this.jump.list.map((r) => [r.start, r.wait]) });
     for (const r of this.jump.list) r.fig = this.rfig[r.start - 1]; if (!this.humanBats) ui.hint('Runner going! Let go sooner to help your catcher.');
   }
   stealSign() {
@@ -183,7 +210,7 @@ class Match {
   }
   buntSign() {
     if (!this.humanBats || !['set', 'charge', 'windup', 'flight'].includes(this.phase) || this.swing || this.crossed) return;
-    this.bunting = !this.bunting; sfx.click(); this.bfig.setBase(this.bunting ? 'bunt' : this.phase === 'flight' ? 'load' : 'stance'); this.signs();
+    this.bunting = !this.bunting; sfx.click(); this.bfig.setBase(this.bunting ? 'bunt' : this.phase === 'flight' ? 'load' : 'stance'); this.signs(); this.net?.send('bunt', { on: this.bunting });
     if (this.bunting && !this.two && (this.seen.bunt = (this.seen.bunt || 0) + 1) < 4) ui.hint('Keep the target on the ball. No click needed. Hold it left or right of the ball to steer the bunt.');
   }
   signs() { ui.signs(this.humanBats && stealers(this.g.bases).length > 0, !!(this.wantSteal || this.jump), this.bunting); }
@@ -202,12 +229,12 @@ class Match {
 
   throwPitch() {
     const g = this.g, s = this.spec, p = this.pitch = makePitch(s); this.stuff = s.stuff; this.phase = 'flight'; this.pt = 0; this.crossed = false; this.hit = null; this.swing = null; this.last = p.type; this.trailPts.length = 0;
-    this.flow = this.humanBats ? this.level.flow : 0.74; this.flight = p.T / this.flow; this.target.visible = false;
+    this.flow = this.humanBats ? this.level.flow : this.net ? p.T / (p.T / this.level.flow + this.net.lag) : 0.74; this.flight = p.T / this.flow; this.target.visible = false;
     this.ball.getWorldPosition(this.hand || (this.hand = V())); const o = p.at(0); this.hand.sub(V(o.x, o.y, o.z)); // from the pitcher's hand onto its path
     const P = this.dfig.P; P.onEnd = () => { P.rebase(4.3); P.root.position.y = 0; P.setBase('ready'); };
     if (this.plan && g.strikes < 2) { this.buntAt = cpuBunt({ pitch: p, batter: g.batter, level: this.level, rng }); this.bunting = true; }
     this.bfig.setBase(this.bunting ? 'bunt' : 'load');
-    if (!this.humanBats && !this.bunting) {
+    if (!this.humanBats && !this.bunting && !this.net) {
       const sw = cpuSwing({ pitch: { ...p, stuff: s.stuff }, batter: g.batter, balls: g.balls, strikes: g.strikes, level: this.level, expected: this.expected, rng });
       if (sw) this.swing = { at: this.flight - SWING_CONTACT, bat: { x: p.tx + sw.ex, y: p.ty + sw.ey }, te: sw.te, power: sw.power };
     }
@@ -224,7 +251,7 @@ class Match {
     const c = s.c = contact({ ball: { x: p.tx, y: p.ty }, bat: s.bat, te: s.te, size: cursorSize(b, this.level, s.power), batter: b, power: s.power, mph: p.mph, rng });
     const meet = V(c.hit ? p.tx : s.bat.x, c.hit ? p.ty : s.bat.y, PLATE_Z + 0.1), local = this.bfig.toLocal(meet, V());
     const left = s.mine ? s.left : SWING_CONTACT; this.bfig.play(swingClip(local), { speed: c.hit ? SWING_CONTACT / clamp(left, 0.05, 0.3) : 1 }); sfx.swish();
-    if (c.hit) this.hit = c;
+    if (c.hit) this.hit = c; this.net?.swing(s);
     if (s.mine) {
       const t = s.te < -0.3 ? 'Early' : s.te > 0.3 ? 'Late' : 'Good timing', d = p.ty - s.bat.y, w = Math.abs(d) < 0.14 ? '' : d > 0 ? 'Under the ball' : 'On top of the ball';
       ui.read([[t], ...(w ? [[w]] : []), ...(c.hit ? [[`${Math.round(c.ev)} mph off the bat`, c.ev > 98]] : [])]);
@@ -232,13 +259,14 @@ class Match {
   }
   cross() {
     this.crossed = true; const p = this.pitch;
-    if (this.bunting) this.layDown();
+    if (this.follows) this.theirBuntBall(); else if (this.bunting) this.layDown(); if (this.net && this.humanBats) this.net.cross(this.swing);
     this.mark.position.set(p.tx, p.ty, PLATE_Z); this.mark.visible = true; this.spot.visible = false;
     if (!this.swing?.mine) ui.read([[`${Math.round(p.mph)} mph ${PITCHES[p.type].name.toLowerCase()}`], ...(this.humanField ? [[this.release]] : [])]);
     if (this.hit) return this.goLive(this.hit);
     const side = this.g.batter.bats === 'R' ? -1 : 1; this.hbp = !this.swing && p.tx * side > 1.55 && p.tx * side < 3.3 && p.ty > 0.6 && p.ty < 5.6;
     if (this.hbp) this.judge();
   }
+  theirBuntBall() { const q = this.net.rem.cross.bunt; if (this.bunting && !q) this.bfig.setBase('stand'); this.bunting = !!q; if (q) { this.swing = { done: true, bunt: true, bat: q.bat, c: q.c, power: false }; this.hit = q.c.hit ? q.c : null; } }
   layDown() { // the pitch reaches a bunting batter
     const p = this.pitch, b = this.g.batter, mine = this.humanBats, at = mine ? { ...this.aim } : this.buntAt && { x: p.tx + this.buntAt.ex, y: p.ty + this.buntAt.ey };
     if (!at) { this.bunting = false; this.bfig.setBase('stand'); return; }
@@ -262,9 +290,13 @@ class Match {
   }
   goSteal(stay, given) {
     const g = this.g; this.given = given; this.phase = 'live'; this.phaseT = 0; this.acc = 0; this.hideLive(); ui.hint(this.moundView ? 'Throw with <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd>or let your catcher decide.' : '');
-    this.play = new Play({ steal: true, jump: this.jump, runners: stay, defense: this.def, outs: g.outs, rng, humanField: this.humanField, fieldSkill: this.humanBats && !this.two ? this.level.cpuField : 1, lefty: this.bfig.player.bats === 'L' });
+    this.play = this.makePlay({ steal: true, jump: this.jump, runners: stay, lefty: this.bfig.player.bats === 'L' });
     for (const r of this.play.runners) r.fig = this.rfig[r.start - 1]; this.jump = null;
     this.liveView();
+  }
+  makePlay(o) {
+    o = { defense: this.def, outs: this.g.outs, rng, humanField: this.humanField || !!this.net, fieldSkill: this.humanBats && !this.two && !this.net ? this.level.cpuField : 1, ...o };
+    return this.follows ? new Mirror(o, this.net.rem.snaps, this.g.bat.lineup) : new Play(o);
   }
   hideLive() { this.zone.visible = this.cursor.visible = this.target.visible = this.mark.visible = this.spot.visible = false; canvas.classList.remove('aim'); }
   liveView() {
@@ -288,18 +320,19 @@ class Match {
   goLive(c) {
     const g = this.g; if (c.bunt) sfx.tick(); else sfx.bat(c.q); if (c.tip) sfx.tick();
     this.phase = 'live'; this.phaseT = 0; this.acc = 0; this.hitInfo = c; this.hideLive();
-    this.play = new Play({ traj: c.traj, defense: this.def, runners: g.bases, batter: g.batter, outs: g.outs, rng, humanField: this.humanField, fieldSkill: this.humanBats && !this.two ? this.level.cpuField : 1, bunt: !!c.bunt, jump: this.jump, shift: this.bunting ? chargeIn(this.squareT) : {} }); this.jump = null;
+    this.play = this.makePlay({ traj: c.traj, runners: g.bases, batter: g.batter, bunt: !!c.bunt, jump: this.jump, shift: this.bunting ? chargeIn(this.squareT) : {} }); this.jump = null;
     for (const r of this.play.runners) r.fig = r === this.play.batter ? this.bfig : this.rfig[r.start - 1];
     this.liveView();
     if (c.traj.foul) ui.mode(''); else { if (c.ev > 92 && c.la > 8) this.mood(this.humanBats, 0.45); }
     ui.hint(c.traj.foul || this.two ? '' : this.humanField ? 'Throw with <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> or let your fielders decide.' : '');
     this.batGone = false;
   }
-  order(b) { if (this.phase === 'live' && this.humanField) { this.play.wantBase = b; ui.want(b); sfx.click(); } }
+  order(b) { if (this.phase === 'live' && this.humanField) { if (this.follows) { this.net.send('order', { b }); this.play.want(b); } else this.play.wantBase = b; ui.want(b); sfx.click(); } }
 
   stepLive(dt) {
-    const p = this.play; p.move = this.humanField ? this.moveVec() : null;
-    this.acc += dt; while (this.acc >= TICK && !p.over) { p.step(TICK); this.acc -= TICK; }
+    const p = this.play;
+    if (this.follows) { this.net.move(this.moveVec()); p.step(dt); }
+    else { p.move = this.humanField ? this.moveVec() : this.net ? this.net.rem.move : null; this.acc += dt; while (this.acc >= TICK && !p.over) { p.step(TICK); this.acc -= TICK; } this.net?.stream(p); }
     for (const e of p.events.splice(0)) this.onEvent(e);
     this.syncPlay(dt); ui.runners(p);
     if (!p.wantBase) ui.want(0);
@@ -358,7 +391,7 @@ class Match {
     const words = { single: 'Single', double: 'Double', triple: 'Triple', homer: 'Home run', groundout: 'Ground out', flyout: 'Fly out', lineout: 'Line out', popout: 'Pop out', foulout: 'Foul out', doubleplay: 'Double play', fielderschoice: 'Fielder’s choice', error: 'Safe on an error', foul: 'Foul ball', sacbunt: 'Sacrifice bunt' };
     if (R.bunt && R.kind === 'single') words.single = 'Bunt single';
     let small = R.hit ? hitter.name : R.kind === 'doubleplay' || R.kind === 'groundout' || R.kind === 'sacbunt' ? chain : R.caught ? `to ${name(R.touches[0])}` : '';
-    if (R.kind === 'homer') { const e = p.tr0.samples[p.tr0.overAt], far = Math.round(Math.hypot(e.x, e.z) + Math.max(0, e.y - 5) * 1.15 + 8); small = `${hitter.name}, ${far} feet`; if (runs === 4) words.homer = 'Grand slam'; }
+    if (R.kind === 'homer') { const e = p.tr0.samples[p.tr0.overAt] || p.tr0.samples.at(-1), far = Math.round(Math.hypot(e.x, e.z) + Math.max(0, e.y - 5) * 1.15 + 8); small = `${hitter.name}, ${far} feet`; if (runs === 4) words.homer = 'Grand slam'; }
     if (rs && R.kind !== 'homer' || runs > 1) small += (small ? '. ' : '') + rs;
     ui.call(words[R.kind], small, R.kind === 'foul' ? 0.9 : 2);
     if (fan) { ui.call('Strikeout', `${hitter.name} bunts foul with two strikes`, 1.9); ui.score(g); this.mood(this.humanField, 0.5); }
@@ -376,11 +409,11 @@ class Match {
   // ---- Every frame ---------------------------------------------------------
   frame(dt) {
     if (this.paused) return this.draw();
-    this.phaseT = (this.phaseT || 0) + dt; ui.tick(dt);
+    this.phaseT = (this.phaseT || 0) + dt; ui.tick(dt); this.net?.tick(dt);
     for (const t of [...this.timers]) if ((t.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(t), 1); t.fn(); }
     this.keyAim(dt);
     this.rate = this.phase === 'flight' ? this.flow : 1; if (['set', 'charge', 'windup', 'flight'].includes(this.phase)) { this.stepSigns(dt * this.rate); if (this.bunting) this.holdBat(); }
-    if (this.phase === 'charge') { this.charge += dt / 0.95; ui.meter(this.charge); if (this.charge >= 1.18) this.endCharge(); }
+    if (this.phase === 'charge' && this.charge !== null) { this.charge += dt / 0.95; ui.meter(this.charge); if (this.charge >= 1.18) this.endCharge(); }
     else if (this.phase === 'windup' && this.dfig.P.ct >= PITCH_RELEASE) this.throwPitch();
     else if (this.phase === 'flight') this.stepFlight(dt);
     else if (this.phase === 'live') this.stepLive(dt);
@@ -400,6 +433,8 @@ class Match {
   stepFlight(dt) {
     const p = this.pitch; this.pt += dt * this.flow;
     if (this.swing && !this.swing.done && this.pt / this.flow >= this.swing.at) this.startSwing();
+    const rem = this.follows && this.net.rem; if (rem?.swing && !this.swing) this.theirSwing(rem.swing);
+    if (rem && !rem.cross && !this.crossed) this.pt = Math.min(this.pt, p.T - 0.002); // the batter's answer is still on its way
     if (!this.crossed && this.pt >= p.T) { this.cross(); if (this.phase !== 'flight') return; }
     const b = p.at(this.pt), h = clamp(1 - this.pt / 0.13, 0, 1) ** 2; this.ball.position.set(b.x + this.hand.x * h, b.y + this.hand.y * h, b.z + this.hand.z * h);
     if (this.humanBats && !this.crossed && this.pt / p.T > this.level.marker) { this.spot.visible = true; this.spot.position.set(p.tx, p.ty, PLATE_Z); }
@@ -458,15 +493,21 @@ class Match {
     if (this.humanBats && this.phase === 'flight') { if (bat) this.doSwing(power); } else if (this.phase === 'set') { if (arm) this.beginCharge(); } else if (['after', 'dead', 'homer'].includes(this.phase) && this.phaseT > 0.55 && this.timers.length === 1) this.timers[0].t = Math.min(this.timers[0].t, 0.02); }
 
   pause() {
-    if (this.phase === 'menu' || this.phase === 'over' || ui.open) return; if (this.phase === 'charge') this.endCharge(); this.paused = true; this.keys.clear(); audio.hush(true);
+    if (this.phase === 'menu' || this.phase === 'over' || ui.open) return; if (this.net) return this.netMenu(); if (this.phase === 'charge') this.endCharge(); this.paused = true; this.keys.clear(); audio.hush(true);
     const back = () => { ui.close(); this.paused = false; audio.hush(false); }, g = this.g, pen = this.humanField && this.phase === 'set';
     ui.modal('Paused', ui.lineScore(g), [['Resume', back, true], ...(pen ? [['Bullpen', () => this.bullpen()]] : []), ['How to play', () => ui.help(() => { ui.close(); this.pause(); })],
       [prefs.muted ? 'Turn sound on' : 'Turn sound off', () => { prefs.muted = !prefs.muted; audio.mute(prefs.muted); save(); ui.close(); this.pause(); }],
       ['Quit game', () => ui.modal('Quit this game?', '<p>The score will be lost.</p>', [['Keep playing', back, true], ['Quit game', () => this.quit()]])]]);
   }
+  netMenu() { // an online game can't be paused, but the next pitch waits
+    const N = this.net, back = () => N.closeMenu();
+    N.menu([['Back to the game', back, true], ...(this.humanField && this.phase === 'set' ? [['Bullpen', () => { back(); this.bullpen(); }]] : []), ['How to play', () => ui.help(() => this.netMenu())],
+      [prefs.muted ? 'Turn sound on' : 'Turn sound off', () => { prefs.muted = !prefs.muted; audio.mute(prefs.muted); save(); this.netMenu(); }],
+      ['Leave game', () => ui.modal('Leave this game?', '<p>Your opponent can finish it against the computer.</p>', [['Keep playing', back, true], ['Leave game', () => this.quit()]])]]);
+  }
   bullpen() {
-    if (!this.humanField || this.phase !== 'set') return; this.paused = true; audio.hush(true); const back = () => { ui.close(); this.paused = false; audio.hush(false); };
-    ui.bullpen(this.g.field, (i) => { if (this.g.changePitcher(1 - this.g.half, i)) { back(); ui.call('Pitching change', `${this.g.pitcher.name} comes in`); this.next(); } }, back);
+    if (!this.humanField || this.phase !== 'set' || (this.net && !this.net.clear)) return; if (!this.net) { this.paused = true; audio.hush(true); } const back = () => { ui.close(); this.paused = false; audio.hush(false); };
+    ui.bullpen(this.g.field, (i) => { if (this.g.changePitcher(1 - this.g.half, i)) { this.net?.send('pen', { i }); back(); ui.call('Pitching change', `${this.g.pitcher.name} comes in`); this.next(); } }, back);
   }
 }
 
@@ -478,7 +519,10 @@ try { M = new Match(); } catch (e) {
   ui.modal('3D graphics are off', '<p>Full Count needs WebGL. Turn on hardware acceleration in your browser settings, then reload the page.</p>', [['Reload', () => location.reload(), true]]); throw e;
 }
 window.fullCount = M; audio.mute(prefs.muted); document.getElementById('loading').remove();
-ui.menu(prefs, () => M.start(), () => M.demo());
+ui.menu(prefs, () => (prefs.mode === 'online' ? (save(), audio.unlock(), new Online(M, prefs).create()) : M.start()), () => M.demo(), () => { audio.unlock(); new Online(M, prefs).ask(); });
+// A game link opens straight into that game.
+const invited = () => { const c = cleanCode((location.hash.match(/^#join=(.+)$/) || [])[1] || ''); if (c && M.phase === 'menu' && !ui.open) new Online(M, prefs).join(c); }; addEventListener('hashchange', invited); invited();
+addEventListener('pagehide', () => M.net?.link.send({ t: 'bye' }));
 
 addEventListener('resize', () => M.resize());
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -496,7 +540,7 @@ document.getElementById('running').addEventListener('pointerdown', (e) => { cons
 document.getElementById('signs').addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b) { e.preventDefault(); b.dataset.s === 'steal' ? M.stealSign() : M.buntSign(); } });
 document.getElementById('btn-pause').addEventListener('click', (e) => { e.currentTarget.blur(); M.pause(); });
 addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase(); if (ui.open) { if (k === 'escape' && M.paused) { ui.close(); M.paused = false; audio.hush(false); } return; }
+  const k = e.key.toLowerCase(); if (ui.open) { if (k === 'escape' && M.net) { if (M.net.menuOpen) M.net.closeMenu(); } else if (k === 'escape' && M.paused) { ui.close(); M.paused = false; audio.hush(false); } return; }
   if (M.phase === 'menu' || e.ctrlKey || e.metaKey || e.altKey) return;
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault(); if (e.repeat) return; M.keys.add(k); audio.unlock();
   if (k === ' ') M.press(e.shiftKey, true); else if (k === 'escape' || k === 'p') M.pause(); else if (k === 'b') M.humanField ? M.bullpen() : M.buntSign();
@@ -505,7 +549,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); M.keys.delete(k); if (k === ' ') M.endCharge(); });
 addEventListener('blur', () => { M.keys.clear(); M.endCharge(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) M.pause(); });
+document.addEventListener('visibilitychange', () => { if (M.net) M.net.presence(); else if (document.hidden) M.pause(); });
 
 let prev = performance.now(), slow = 0, n = 0;
 function loop(now) {

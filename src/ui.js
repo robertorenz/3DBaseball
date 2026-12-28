@@ -52,6 +52,7 @@ export const ui = {
     el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === cur));
   },
   meter(v) { hud.classList.toggle('charge', v !== null); if (v !== null) $('#meter .bar').style.left = Math.min(100, (v / 1.18) * 100) + '%'; },
+  net(t, warn) { const e = $('#net'); if (e.textContent !== t) e.textContent = t; e.classList.toggle('warn', !!warn); },
   want(b) { document.querySelectorAll('#throws button').forEach((e) => e.classList.toggle('on', +e.dataset.b === b)); },
 
   // ---- Modals --------------------------------------------------------------
@@ -60,7 +61,7 @@ export const ui = {
     s.innerHTML = `<h2 id="modal-title">${esc(title)}</h2>${html}<div class="row">${buttons.map(([l, , p], i) => `<button type="button" data-i="${i}"${p ? ' class="primary"' : ''}>${esc(l)}</button>`).join('')}</div>`;
     s.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) buttons[+b.dataset.i][1](); };
     m.hidden = false; s.scrollTop = 0; ($('.primary', s) || $('button', s))?.focus({ preventScroll: true });
-    m.onkeydown = (e) => { if (e.key !== 'Tab') return; const f = [...s.querySelectorAll('button:not(:disabled)')], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length]?.focus(); };
+    m.onkeydown = (e) => { if (e.key !== 'Tab') return; const f = [...s.querySelectorAll('button:not(:disabled), input')], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length]?.focus(); };
   },
   close() { $('#modal').hidden = true; this.back?.blur?.(); },
   get open() { return !$('#modal').hidden; },
@@ -72,7 +73,8 @@ export const ui = {
       <div><h3>Pitching</h3><dl><dt>1 to 5</dt><dd>Choose a pitch</dd><dt>Mouse</dt><dd>Aim where it should cross the plate</dd><dt>Hold, release</dt><dd>Let go in the green for full speed and control</dd><dt>B</dt><dd>Bullpen</dd></dl><p>If a runner breaks for the next base, let go sooner to give your catcher a chance.</p></div>
       <div><h3>Fielding</h3><dl><dt>1 2 3 4</dt><dd>Throw to first, second, third or home. You can press it before you have the ball</dd><dt>W A S D</dt><dd>Take over the fielder chasing the ball</dd></dl></div>
       <div><h3>Keyboard only</h3><dl><dt>Arrows</dt><dd>Move the target</dd><dt>Space</dt><dd>Swing, or hold and release to pitch</dd><dt>Shift + Space</dt><dd>Power swing</dd><dt>Esc</dt><dd>Pause</dd></dl></div>
-      <div><h3>Two players</h3><p>The hitter takes the mouse and the pitcher takes the keyboard. Swap seats each half inning.</p><dl><dt>1 to 5</dt><dd>Pick a pitch. Nothing shows on screen</dd><dt>W A S D</dt><dd>Hold while you release to aim high, low, left or right. Hold nothing for the middle</dd><dt>+ Shift</dt><dd>Aim just off the plate</dd><dt>Space</dt><dd>Hold and release to throw</dd></dl></div></div>`, [['Got it', done, true]]);
+      <div><h3>Online</h3><p>Everyone uses the normal controls and sees their own side of the field. Your opponent can’t see your pitch or where you aim.</p><p>There is no pause. If you open the menu, the next pitch waits for you.</p></div>
+      <div><h3>Two players, one screen</h3><p>The hitter takes the mouse and the pitcher takes the keyboard. Swap seats each half inning.</p><dl><dt>1 to 5</dt><dd>Pick a pitch. Nothing shows on screen</dd><dt>W A S D</dt><dd>Hold while you release to aim high, low, left or right. Hold nothing for the middle</dd><dt>+ Shift</dt><dd>Aim just off the plate</dd><dt>Space</dt><dd>Hold and release to throw</dd></dl></div></div>`, [['Got it', done, true]]);
   },
   lineScore(g) {
     const n = Math.max(g.innings, g.line[0].length), cols = [...Array(n)].map((_, i) => i);
@@ -91,17 +93,19 @@ export const ui = {
   },
 
   // ---- Title screen --------------------------------------------------------
-  menu(prefs, start, changed) {
+  menu(prefs, start, changed, join) {
     const cards = TEAMS.map((t) => { const r = makeRoster(t), avg = (k) => Math.round((r.lineup.reduce((s, p) => s + p[k], 0) / 9) * 100); return { t, c: avg('contact'), p: avg('power'), s: avg('speed'), h: Math.round(r.pitchers.reduce((s, p) => s + p.control + p.stuff, 0) / 8 * 100) }; });
     const draw = (id, key, who) => { const { t, c, p, s, h } = cards[prefs[key]], el = $(id);
       el.innerHTML = `<button type="button" data-d="-1" aria-label="Previous team, ${who}">‹</button><div class="t" style="--main:${t.main};--trim:${t.trim}"><span class="who">${who}: ${t.city}</span><span class="n">${t.name}</span><span class="stat"><span>Contact ${c}</span><span>Power ${p}</span><span>Speed ${s}</span><span>Pitching ${h}</span></span></div><button type="button" data-d="1" aria-label="Next team, ${who}">›</button>`; };
-    const all = () => { const two = prefs.mode === 'versus'; draw('#pick-you', 'you', two ? 'Player 1' : 'You'); draw('#pick-cpu', 'cpu', two ? 'Player 2' : 'Computer'); $('#side-label').textContent = two ? 'Player 1 starts by' : 'You start by'; $('#level-note').textContent = two ? `${LEVELS[prefs.level].note}. One screen: the hitter uses the mouse, the pitcher uses the keyboard.` : LEVELS[prefs.level].note + '.'; };
+    const all = () => { const two = prefs.mode === 'versus', net = prefs.mode === 'online'; draw('#pick-you', 'you', two ? 'Player 1' : 'You'); if (net) $('#pick-cpu').innerHTML = '<div class="t guest"><span class="who">Your opponent</span><span class="n">' + (globalThis.fullCountLan ? 'Someone nearby' : 'Anyone, anywhere') + '</span><span class="stat"><span>They pick a team when they join</span></span></div>'; else draw('#pick-cpu', 'cpu', two ? 'Player 2' : 'Computer');
+      $('#go').textContent = net ? 'Create game' : 'Play ball'; $('#btn-join').hidden = !net; $('#side-label').textContent = two ? 'Player 1 starts by' : 'You start by'; $('#level-note').textContent = two ? `${LEVELS[prefs.level].note}. One screen: the hitter uses the mouse, the pitcher uses the keyboard.` : net ? `${LEVELS[prefs.level].note}. Create a game and send the link, or join with a code.` : LEVELS[prefs.level].note + '.'; };
     const cycle = (id, key, other) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const d = +b.dataset.d; do prefs[key] = (prefs[key] + d + 6) % 6; while (prefs[key] === prefs[other]); all(); changed(); $(`${id} [data-d="${d}"]`).focus(); });
     cycle('#pick-you', 'you', 'cpu'); cycle('#pick-cpu', 'cpu', 'you');
     const seg = (id, key, opts) => { $(id).innerHTML = opts.map(([v, l]) => `<input type="radio" name="${key}" id="${key}-${v}" value="${v}"${String(prefs[key]) === String(v) ? ' checked' : ''}><label for="${key}-${v}">${l}</label>`).join(''); $(id).addEventListener('change', (e) => { prefs[key] = typeof opts[0][0] === 'number' ? +e.target.value : e.target.value; all(); }); };
-    seg('#opt-mode', 'mode', [['solo', '1 player'], ['versus', '2 players']]); seg('#opt-level', 'level', Object.entries(LEVELS).map(([k, v]) => [k, v.name])); seg('#opt-innings', 'innings', [[3, '3'], [6, '6'], [9, '9']]); seg('#opt-side', 'side', [['bat', 'Hitting'], ['pitch', 'Pitching']]);
+    seg('#opt-mode', 'mode', [['solo', '1 player'], ['versus', '2 players'], ['online', 'Online']]); seg('#opt-level', 'level', Object.entries(LEVELS).map(([k, v]) => [k, v.name])); seg('#opt-innings', 'innings', [[3, '3'], [6, '6'], [9, '9']]); seg('#opt-side', 'side', [['bat', 'Hitting'], ['pitch', 'Pitching']]);
     all();
     $('#setup').addEventListener('submit', (e) => { e.preventDefault(); start(); });
+    $('#btn-join').addEventListener('click', join);
     $('#btn-how').addEventListener('click', () => this.help(() => this.close()));
     document.querySelectorAll('#throws button').forEach((b) => (b.dataset.l = b.textContent));
   },

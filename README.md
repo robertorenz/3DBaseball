@@ -1,6 +1,6 @@
 # Full Count
 
-A 3D baseball game for the browser: you against the computer, or two players on one screen. Pitch, hit, bunt, steal, field and run the bases.
+A 3D baseball game for the browser: play the computer, a friend online, or two players on one screen. Pitch, hit, bunt, steal, field and run the bases.
 
 **[Play it in your browser](https://robertorenz.github.io/3DBaseball/)**
 
@@ -41,7 +41,28 @@ Aim slightly under the ball to lift it. Swinging early pulls the ball; swinging 
 
 **Stealing:** runners on first and second go if the base ahead is open; a runner on third goes only when alone. Fast runners make it about four times in five and slow ones are usually out. When the computer's runner breaks, let go of the pitch sooner to help your catcher.
 
-## Two players
+## Play online
+
+![The invite screen, with a link and a six-letter code](docs/online.jpg)
+
+1. Choose **Online** on the title screen, then **Create game**.
+2. Send your opponent the link, or read them the code to type under **Join game**.
+3. They pick a team, and the game starts.
+
+It works between any mix of computers and phones. Both players use the normal controls and see their own side of the field, so the pitch and its target stay secret. If the connection drops or somebody reloads the page, the game picks up at the start of the last pitch. If your opponent leaves for good, you can finish against the computer.
+
+The two browsers connect directly to each other, so there is no game server to run and nothing to sign up for. As with any direct connection, each player's computer can see the other's internet address. Public message brokers (EMQX, HiveMQ and Mosquitto) introduce the two browsers, and what passes through them is encrypted with the game code. Some work, school and mobile networks block direct connections. To reach those players too, add a TURN server to `ICE` at the top of `src/link.js`.
+
+### On your own network
+
+To play without the internet, run the game on one computer and open it from another computer or phone on the same Wi-Fi:
+
+- **Windows:** double-click `play-network.bat`
+- **Any system:** run `npm run lan`
+
+The window lists the address to open on the other device. If Windows asks, allow access on private networks. Then create and join a game as above.
+
+## Two players on one screen
 
 Choose **2 players** on the title screen. The hitter uses the mouse and the pitcher uses the keyboard, and you swap seats each half inning. The pitcher's choices stay off the screen:
 
@@ -63,7 +84,7 @@ All 78 players have their own height, weight, build, face, hair and gear, and th
 
 Six teams, three difficulty levels (Rookie, Pro, All-Star), games of 3, 6 or 9 innings, and a choice of hitting or pitching first. Ties go to extra innings.
 
-Not in the game yet: pickoff throws, pinch hitters, the infield fly rule and online play.
+Not in the game yet: pickoff throws, pinch hitters and the infield fly rule.
 
 ## How it is put together
 
@@ -79,12 +100,18 @@ Not in the game yet: pickoff throws, pinch hitters, the infield fly rule and onl
 | `src/figure.js` | Skeleton, poses and animation |
 | `src/stadium.js` | Field, stands, crowd, scoreboard, sky |
 | `src/main.js` | Game loop, input, cameras |
+| `src/online.js` | Online games: invites, messages between players, leaving and coming back |
+| `src/link.js` | The connection itself, direct or through the local server |
+| `src/mirror.js` | Shows the fielding side a ball in play that the batting side is running |
+| `server.mjs`, `relay.mjs` | Local web server, and the message passing for network games |
 | `src/ui.js`, `src/audio.js` | Scoreboard, menus and modals; synthesized sound |
 
-The first five files and `sculpt.js` have no graphics library in them, so whole games can be simulated quickly:
+Online, each computer decides what its own player does. The pitcher's sends the pitch, and the batter's judges the swing and runs the ball in play, so lag never affects anyone's timing. The pitcher sees the ball travel slightly slower, which hides the wait for the batter's answer. Both keep the score and compare it before every pitch.
+
+The first five files, `sculpt.js`, `mirror.js` and `link.js` have no graphics library in them, so whole games can be simulated quickly:
 
 ```
-npm test                       # rules, physics, players and full simulated games
+npm test                       # rules, physics, players, online play and full simulated games
 npm run balance                # league averages, computer against computer
 npm run balance -- 60 allstar  # choose the number of games and the level
 ```

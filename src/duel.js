@@ -3,6 +3,9 @@
 import { ZONE, inZone, gauss, clamp, lerp, PITCHES, PITCH_KEYS, PLATE_Z } from './config.js';
 import { launch } from './physics.js';
 
+// A batted ball, with the numbers that made it so another computer can redo it.
+export const fly = (arc) => ({ arc, traj: launch(arc) });
+
 // Cursor half-size in feet for a batter.
 export function cursorSize(batter, level, power) {
   const k = (0.85 + batter.contact * 0.35) * level.cursor * (power ? 0.68 : 1);
@@ -21,14 +24,14 @@ export function contact({ ball, bat, te, size, batter, power, mph = 92, rng }) {
   // Barely touched: usually fouled straight back.
   if (d > 0.7 && rng() < 0.74) {
     const back = 180 + gauss(rng) * 28;
-    return { hit: true, tip: true, ev: 55 + rng() * 25, la: 25 + rng() * 45, spray: back, d, te, dy, q: 0.1, traj: launch({ from, ev: 55 + rng() * 20, la: 30 + rng() * 40, spray: back }) };
+    return { hit: true, tip: true, ev: 55 + rng() * 25, la: 25 + rng() * 45, spray: back, d, te, dy, q: 0.1, ...fly({ from, ev: 55 + rng() * 20, la: 30 + rng() * 40, spray: back }) };
   }
   const q = clamp((1 - 0.62 * d * d) * (1 - 0.55 * te * te), 0, 1);
   const top = 96 + batter.power * 15 + (power ? 5 : 0) + (mph - 92) * 0.15;
   const ev = clamp(top * (0.46 + 0.54 * q) + gauss(rng) * 3, 35, 119);
   const la = clamp(11 + dy * 44 + gauss(rng) * 6, -55, 80);
   const spray = pull * -te * 60 + ball.x * 7 + gauss(rng) * 7;
-  return { hit: true, ev, la, spray, d, te, dy, q, traj: launch({ from, ev, la, spray, curve: spray * 0.09 }) };
+  return { hit: true, ev, la, spray, d, te, dy, q, ...fly({ from, ev, la, spray, curve: spray * 0.09 }) };
 }
 
 // A bunt needs no timing: the bat is held out and the ball runs into it.
@@ -41,7 +44,7 @@ export function bunt({ ball, bat, size, batter, mph = 92, rng }) {
   const ev = clamp(22.5 + (mph - 90) * 0.25 + d * 5 + gauss(rng) * 4.5 * loose, 14, 52);
   const la = clamp(-16 + dy * 34 + gauss(rng) * 11 * loose, -60, 75);
   const spray = -dx * 62 + gauss(rng) * 18 * loose;
-  return { hit: true, bunt: true, ev, la, spray, d, te: 0, dy, q: 0.12, traj: launch({ from: { x: ball.x, y: Math.max(0.5, ball.y), z: PLATE_Z - 1.2 }, ev, la, spray }) };
+  return { hit: true, bunt: true, ev, la, spray, d, te: 0, dy, q: 0.12, ...fly({ from: { x: ball.x, y: Math.max(0.5, ball.y), z: PLATE_Z - 1.2 }, ev, la, spray }) };
 }
 
 // ---- Computer pitcher ------------------------------------------------------
