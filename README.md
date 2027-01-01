@@ -35,6 +35,8 @@ You need [Node.js](https://nodejs.org). There is nothing to install or build.
 
 Fielders and runners play on their own unless you step in. On a touch screen, drag to aim and use the round button.
 
+**At contact:** a solid hit holds the picture for 45 milliseconds with the ball on the bat, and the crack gets heavier the harder the ball is hit. Anything over 95 mph also zooms in. Bunts and foul tips do neither. If your system is set to reduce motion, the zoom and the camera fades are off.
+
 Aim slightly under the ball to lift it. Swinging early pulls the ball; swinging late sends it the other way.
 
 **Bunting:** no click is needed; the ball runs into the bat. Hold the target left or right of the ball to steer it. A foul bunt with two strikes is a strikeout.
@@ -86,6 +88,12 @@ About 8,000 people sit in the stands. Some wear the home team's colors, and they
 
 The first visit downloads about 6 MB of player data, which can take a few seconds on a slow connection.
 
+## The ballpark
+
+![A fly ball on Rookie, with its path drawn from the bat to the landing spot](docs/flight.jpg)
+
+The camera stays low for grounders, chases line drives, and keeps a fly ball and its landing spot in view together. On Rookie, the path of every fair fly ball is drawn once it leaves the bat. When you hit a home run, fireworks go up in your team's colors and the scoreboard pulses.
+
 ## Options
 
 Six teams, three difficulty levels (Rookie, Pro, All-Star), games of 3, 6 or 9 innings, and a choice of hitting or pitching first. Ties go to extra innings.
@@ -106,6 +114,9 @@ Not in the game yet: pickoff throws, pinch hitters and the infield fly rule.
 | `src/figure.js` | One player: puts the body, uniform and gear together and plays the moves |
 | `src/body.js`, `src/gear.js`, `src/paint.js` | How skin, uniforms, lettering, caps, gloves, catcher's gear and bats are drawn |
 | `src/crowd.js` | The people in the stands |
+| `src/feel.js` | The freeze and zoom at contact, and how the camera frames each kind of hit |
+| `src/arc.js` | The flight path shown on Rookie |
+| `src/scenery.js` | Trees, city, flags, floodlight glow and fireworks |
 | `assets/players.bin`, `src/assets.js` | Bodies, faces and draped uniforms, and the code that loads them |
 | `src/stadium.js` | Field, stands, scoreboard, sky |
 | `src/main.js` | Game loop, input, cameras |

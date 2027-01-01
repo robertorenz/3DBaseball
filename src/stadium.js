@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { angleOf, BASES, wallDist, wallHeight, WALL_H } from './config.js';
 import { paint, merge } from './paint.js';
 import { Crowd } from './crowd.js';
+import { Fireworks, Flags, city, glow, trees } from './scenery.js';
 
+const GLOW = 0.18; // how brightly the scoreboard shines on its own
 const rad = (d) => (d * Math.PI) / 180;
 const at = (deg, r, y = 0) => new THREE.Vector3(Math.sin(rad(deg)) * r, y, -Math.cos(rad(deg)) * r);
 
@@ -30,6 +32,14 @@ vec3 field(vec2 p){
   float inside=step(0.,min(min(u,v),90.-max(u,v)));
   grass=mix(grass,grassIn,inside);
   grass*=.8+.28*n+.16*big;
+  // Mown grass leans one way or the other, so each band catches the light differently as the view turns.
+  vec2 look=normalize(vec2(cameraPosition.x-p.x,-cameraPosition.z-p.y)+1e-4);
+  vec2 lean=mix(vec2(.7071,.7071)*(s1*2.-1.)+vec2(-.7071,.7071)*(s2*2.-1.),vec2(1.,0.)*(inf*2.-1.),inside);
+  grass*=1.-.1*dot(look,lean);
+  grass=mix(grass,grass*vec3(1.16,1.03,.78),smoothstep(.52,.8,vn(p*.021+4.))*.55);
+  // Worn where the outfielders stand all day.
+  float worn=min(length(p-vec2(0.,314.)),length(vec2(abs(p.x)-126.,p.y-262.)));
+  grass=mix(grass,vec3(.30,.33,.125),smoothstep(11.,1.,worn)*(.35+.5*vn(p*.9)));
   vec3 dirt=mix(vec3(.43,.21,.105),vec3(.53,.285,.155),vn(p*.35)*.6+n*.4);
   dirt*=.9+.2*mix(vn(p*vec2(3.,14.)),.5,far);
   // dirt areas
@@ -43,8 +53,15 @@ vec3 field(vec2 p){
   float a=degrees(abs(atan(p.x,p.y)))*.5; int i=int(min(a,89.));
   float wall=mix(uWall[i],uWall[i+1],fract(a));
   d=min(d,(wall-15.)-length(p));
+  d=min(d,length(vec2(abs(p.x)-37.,p.y+6.))-2.6); // on-deck circles
   d+=(vn(p*1.7)-.5)*.2;
+  // Packed and darker where people run, raked lines on the infield, gravel on the warning track.
+  float paths=min(abs(u)+step(v,0.)*99.,abs(v)+step(u,0.)*99.); dirt*=1.-.1*smoothstep(3.4,1.,paths)*(.6+.4*vn(p*1.1));
+  dirt*=1.+.045*(1.-far)*sin(rm*5.5)*step(60.,rm)*step(rm,97.);
+  float track=smoothstep(wall-17.,wall-13.,length(p)); dirt=mix(dirt,dirt*vec3(.86,.9,.94)*(.9+.2*mix(h21(floor(p*7.)),.5,smoothstep(.02,.16,w))),track);
+  grass*=mix(1.,.8,smoothstep(1.1,0.,d)*step(0.,d)*(1.-smoothstep(.3,1.2,w))); // the lip where grass meets dirt
   vec3 c=mix(grass,dirt,fill(d,w+.12));
+  c*=mix(.72,1.,smoothstep(0.,7.,wall-length(p))); // shade at the foot of the wall
   // chalk
   float L=1e3;
   float lw=.17;
@@ -156,7 +173,9 @@ export class Stadium {
     for (let a = -180; a <= 180; a += 1.5) deg.push(a);
     const row = (y, off = 0, f = () => true) => deg.map((a) => at(a, wallDist(a) + off, typeof y === 'function' ? y(a) : y));
     const low = (a) => (Math.abs(a) <= 45 ? WALL_H : 4.5 - sunk(a, 1.5)), round = (a) => (a > 180 ? 360 - a : a);
-    list.push(strip([row(0), row(low)], (x, y, z) => (Math.abs(x) <= -z + 2 ? '#1c4d38' : '#58a583')));
+    const pad = (x, z) => Math.floor((Math.atan2(x, -z) * 180) / Math.PI / 1.5) & 1, low1 = (a) => low(a) * 0.14; // separate pads, with a scuffed strip at the bottom
+    list.push(strip([row(0), row(low1)], (x, y, z) => (Math.abs(x) <= -z + 2 ? '#163a2b' : '#4c9173')));
+    list.push(strip([row(low1), row(low)], (x, y, z) => (Math.abs(x) <= -z + 2 ? (pad(x, z) ? '#1c4d38' : '#1f543d') : pad(x, z) ? '#58a583' : '#54a07e')));
     list.push(strip([row(low), row(low, 1.2)], (x, y, z) => (Math.abs(x) <= -z + 2 ? '#f0c33c' : '#e8e4d6')));
     this.add(merge(list));
     // Netting behind home.
@@ -228,9 +247,9 @@ export class Stadium {
     for (let i = 4; i < up.length; i += 9) {
       const p = Stadium.offset(up, 66)[i]; parts.push(paint(new THREE.CylinderGeometry(0.5, 0.5, 30, 6).translate(p.x, 70, p.z), '#dcd8ca'));
     }
-    for (const [a0, a1] of [[-43, -11], [11, 43]]) {
+    const poles = []; for (const [a0, a1] of [[-43, -11], [11, 43]]) {
       const b = []; for (let a = a0; a <= a1; a += 2) b.push(at(a, wallDist(a)));
-      deck(b, 7, 12, 13, 3, 1.5, '#2b6046', 0.86);
+      const top = deck(b, 7, 12, 13, 3, 1.5, '#2b6046', 0.86); for (const i of [1, 4, 7, 10, 13]) if (top.back[i] && Math.abs(angleOf(top.back[i].x, top.back[i].z) + 21) > 9) poles.push({ x: top.back[i].x, y: 31, z: top.back[i].z });
     }
     // Batter's eye: a plain dark wall so hitters can pick up the ball.
     const eye = []; for (let a = -10; a <= 10; a += 2) eye.push(at(a, wallDist(a) + 9));
@@ -242,14 +261,14 @@ export class Stadium {
     }
     this.add(merge(parts));
 
-    this.crowd = new Crowd(this.scene, seats, this.time);
+    this.crowd = new Crowd(this.scene, seats, this.time); this.flags = new Flags(this.scene, poles, this.time); this.fireworks = new Fireworks(this.scene);
   }
 
   board() {
     const c = this.bc = document.createElement('canvas'); c.width = 1536; c.height = 640;
     this.bt = new THREE.CanvasTexture(c); this.bt.colorSpace = THREE.SRGBColorSpace; this.bt.anisotropy = 8;
     const p = at(-21, 462, 62), g = new THREE.Group(); g.position.copy(p); g.rotation.y = rad(21);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(108, 45), new THREE.MeshStandardMaterial({ map: this.bt, roughness: 0.7, emissive: '#ffffff', emissiveMap: this.bt, emissiveIntensity: 0.18 })); face.position.z = 1.1;
+    const face = this.face = new THREE.Mesh(new THREE.PlaneGeometry(108, 45), new THREE.MeshStandardMaterial({ map: this.bt, roughness: 0.7, emissive: '#ffffff', emissiveMap: this.bt, emissiveIntensity: GLOW })); face.position.z = 1.1;
     const body = new THREE.Mesh(merge([paint(new THREE.BoxGeometry(113, 50, 2), '#123126'), paint(new THREE.BoxGeometry(113, 1.4, 3).translate(0, 25.6, 0), '#f2efe2'),
       ...[-40, 0, 40].map((x) => paint(new THREE.BoxGeometry(3, 62, 3).translate(x, -31, -3), '#4a5550'))]), flat());
     g.add(face, body); this.scene.add(g); this.drawBoard(null);
@@ -278,34 +297,33 @@ export class Stadium {
   }
 
   towers() {
-    const g = [], lamps = [];
+    const g = [], lamps = [], halos = [];
     for (const [a, r] of [[-62, 275], [62, 275], [-125, 190], [125, 190], [-33, 465], [33, 465]]) {
       const p = at(a, r), h = 165, ry = Math.atan2(-p.x, -90 - p.z);
       g.push(paint(new THREE.CylinderGeometry(1.6, 3, h, 8).translate(p.x, h / 2, p.z), '#8d979a'));
       g.push(paint(new THREE.BoxGeometry(44, 22, 2).rotateY(ry).translate(p.x, h + 6, p.z), '#56615f'));
+      halos.push(new THREE.Vector3(Math.sin(ry) * 3, 6 + h, Math.cos(ry) * 3).add(new THREE.Vector3(p.x, 0, p.z)));
       for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) lamps.push(new THREE.CircleGeometry(2.6, 10).translate(-17.5 + i * 7, -7 + j * 7, 1.3).rotateY(ry).translate(p.x, h + 6, p.z));
     }
     this.add(merge(g));
-    this.add(merge(lamps.map((l) => paint(l, '#fff6da'))), new THREE.MeshBasicMaterial({ vertexColors: true }));
+    this.add(merge(lamps.map((l) => paint(l, '#fff6da'))), new THREE.MeshBasicMaterial({ vertexColors: true })); glow(this.scene, halos);
   }
 
   beyond() {
     // Ground outside the park, trees, a small downtown and hills.
     const out = new THREE.Mesh(new THREE.RingGeometry(440, 4000, 60).rotateX(-Math.PI / 2).translate(0, -0.5, 0), new THREE.MeshLambertMaterial({ color: '#6d8150' })); this.scene.add(out);
-    const trees = [], rnd = Math.random;
-    const tree = merge([paint(new THREE.IcosahedronGeometry(13, 1).scale(1, 1.15, 1).translate(0, 24, 0), '#ffffff'), paint(new THREE.CylinderGeometry(1.4, 2, 14, 5).translate(0, 7, 0), '#5b4030')]);
-    for (let i = 0; i < 420; i++) { const a = -75 + rnd() * 150, r = 560 + rnd() * rnd() * 900; trees.push(at(a, r)); }
-    const im = new THREE.InstancedMesh(tree, new THREE.MeshLambertMaterial({ vertexColors: true }), trees.length), o = new THREE.Object3D(), c = new THREE.Color();
-    trees.forEach((p, i) => { o.position.copy(p); o.scale.setScalar(0.8 + rnd() * 0.9); o.rotation.y = rnd() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(0.24 + rnd() * 0.08, 0.36, 0.2 + rnd() * 0.1)); });
-    im.frustumCulled = false; this.scene.add(im);
-    const city = [], tones = ['#b9a894', '#9fb0b8', '#c7b8a0', '#8fa0a8', '#a8745a', '#d3c7b0'];
-    for (let i = 0; i < 70; i++) { const a = 4 + rnd() * 46, h = 60 + rnd() * rnd() * 330, w = 40 + rnd() * 60, p = at(a, 1500 + rnd() * 700); city.push(paint(new THREE.BoxGeometry(w, h, w).translate(p.x, h / 2, p.z), tones[i % 6])); }
-    this.add(merge(city), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    trees(this.scene); city(this.scene);
     for (const [R, H, col, s] of [[2700, 210, '#7d9478', 1.7], [3400, 380, '#9fb0ae', 4.2]]) {
       const a = [], b = []; for (let d = -120; d <= 120; d += 1.5) { a.push(at(d, R, -5)); b.push(at(d, R, H * (0.45 + 0.3 * Math.sin(d * 0.07 + s) + 0.17 * Math.sin(d * 0.19 + s * 2) + 0.08 * Math.sin(d * 0.53)))); }
       this.add(strip([a, b], col), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     }
   }
-  update(dt) { this.time.value += dt; this.crowd.update(dt); }
+  dress(home) { this.crowd.wear(home); this.flags.wear(home); this.party = 0; this.fireworks.stop(); this.face.material.emissiveIntensity = GLOW; }
+  // A home run: fireworks behind the outfield and a pulsing scoreboard.
+  celebrate(team, onBang) { this.party = 5; this.fireworks.launch(team, onBang); }
+  update(dt, px) {
+    this.time.value += dt; this.crowd.update(dt); this.fireworks.update(dt, px);
+    if (this.party > 0) { this.party = Math.max(0, this.party - dt); this.face.material.emissiveIntensity = GLOW + 0.5 * (0.5 - 0.5 * Math.cos(this.party * 7.54)) * Math.min(1, this.party); }
+  }
   get cheer() { return this.crowd.cheer; }
 }

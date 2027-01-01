@@ -59,9 +59,10 @@ export const PITCH_KEYS = Object.keys(PITCHES);
 
 // flow: how fast a pitch travels in real time (1 = real speed).
 // window: seconds early or late that still makes contact.
+// arc: draws the path of a fly ball once it is hit.
 // The cpu* numbers scale the computer's hitting and pitching errors.
 export const LEVELS = {
-  rookie: { name: 'Rookie', note: 'Slow pitches and a landing marker', flow: 0.5, window: 0.15, cursor: 1.35, marker: 0.15, cpuBat: 1.24, cpuPitch: 1.2, cpuField: 0.94 },
+  rookie: { name: 'Rookie', note: 'Slow pitches, with the path of every fly ball', flow: 0.5, window: 0.15, cursor: 1.35, marker: 0.15, arc: true, cpuBat: 1.24, cpuPitch: 1.2, cpuField: 0.94 },
   pro: { name: 'Pro', note: 'Faster pitches, late marker', flow: 0.64, window: 0.115, cursor: 1.12, marker: 0.5, cpuBat: 1.13, cpuPitch: 1.12, cpuField: 1 },
   allstar: { name: 'All-Star', note: 'Near real speed, no marker', flow: 0.8, window: 0.088, cursor: 1, marker: 9, cpuBat: 1.04, cpuPitch: 1.04, cpuField: 1.03 },
 };

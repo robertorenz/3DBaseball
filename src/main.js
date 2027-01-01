@@ -9,6 +9,8 @@ import { bunt, buntSize, choosePitch, contact, cpuBunt, cpuBuntPlan, cpuSteal, c
 import { CLIPS, Figure, PITCH_HOLD, PITCH_RELEASE, PITCH_TRAVEL, SWING_CONTACT, holdBunt, swingClip } from './figure.js';
 import { load } from './assets.js';
 import { Mirror } from './mirror.js';
+import { frame as frameShot, hitStop, landing, shotKind, spring, zoomAt, zoomSize } from './feel.js';
+import { Arc } from './arc.js';
 import { Online } from './online.js';
 import { cleanCode } from './link.js';
 import { Stadium } from './stadium.js';
@@ -20,7 +22,7 @@ const LAT = 0.11;            // seconds between the click and the bat meeting th
 const SWEET = [0.92, 1.05];  // best release range on the pitch meter
 const BOX_X = 3, BOX_Z = -0.05, MOUND_Y = 0.83; // where the batter stands
 const UMP = { num: 0, skin: '#d9a273', ht: 72, wt: 225, soft: 0.7, look: { hair: 'short', hairColor: '#6b6660', stubble: 0.3, faces: [[2, 0.7], [0, 0.3]] } };
-const canvas = document.getElementById('view');
+const canvas = document.getElementById('view'), dip = document.getElementById('dip'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const prefs = Object.assign({ you: 0, cpu: 1, mode: 'solo', level: 'rookie', innings: 3, side: 'bat', muted: false }, (() => { try { return JSON.parse(localStorage.getItem('full-count')) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem('full-count', JSON.stringify(prefs)); } catch { /* storage unavailable */ } };
@@ -32,7 +34,7 @@ class Match {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(35, 1, 1, 6000);
     this.stadium = new Stadium(this.scene); this.figs = new Map(); this.timers = []; this.phase = 'menu'; this.paused = false;
     this.aim = { x: 0, y: 2.5 }; this.keys = new Set(); this.dpr = Math.min(devicePixelRatio || 1, 2); this.pick = 'fastball'; this.seen = { bat: 0, pitch: 0 };
-    this.look = V(); this.pos = V(); this.camMode = 'menu'; this.cut = true; this.auto = false; this.two = false; this.net = null;
+    this.look = V(); this.pos = V(); this.moving = { p: V(), l: V(), f: 0 }; this.fov = 35; this.meet = V(); this.camMode = 'menu'; this.cut = true; this.auto = false; this.two = false; this.net = null;
     this.props(); this.resize(); this.demo();
   }
 
@@ -56,9 +58,11 @@ class Match {
     for (const o of [this.cursor, this.target, this.spot, this.mark]) { o.renderOrder = 5; o.traverse?.((c) => (c.renderOrder = 5)); }
     S.add(this.ball, this.shade, this.trail, this.zone, this.cursor, this.target, this.spot, this.mark, this.drop, this.who);
     this.ump = new Figure({ team: TEAMS[0], home: true, player: UMP, kind: 'umpire' }); this.ump.setBase('umpire', true); S.add(this.ump.root);
-    this.hideProps();
+    this.arc = new Arc(S); this.hideProps();
   }
-  hideProps() { for (const o of [this.ball, this.shade, this.zone, this.cursor, this.target, this.spot, this.mark, this.drop, this.who]) o.visible = false; this.trailPts.length = 0; }
+  hideProps() { this.settle(); for (const o of [this.ball, this.shade, this.zone, this.cursor, this.target, this.spot, this.mark, this.drop, this.who]) o.visible = false; this.trailPts.length = 0; }
+
+  settle() { this.stop = 0; this.sinceHit = 9; this.zoomBy = 0; this.land = null; this.shot = 'wide'; this.arc.hide(); } // nothing left over from the last hit
 
   fig(p, t) { // one figure per player, made when first needed
     if (!this.figs.has(p)) { const f = new Figure({ team: this.g.teams[t].info, home: t === 1, player: p, kind: p.pos === 'C' ? 'catcher' : 'player' }); this.figs.set(p, f); this.scene.add(f.root); }
@@ -68,7 +72,7 @@ class Match {
 
   // ---- Setup ---------------------------------------------------------------
   demo() { // players in position behind the title screen
-    this.g = new Game({ away: TEAMS[prefs.you], home: TEAMS[prefs.cpu], innings: 3 }); this.stadium.crowd.wear(TEAMS[prefs.cpu]); this.clearFigs(); this.setField(); this.setBatter(); this.cast();
+    this.g = new Game({ away: TEAMS[prefs.you], home: TEAMS[prefs.cpu], innings: 3 }); this.stadium.dress(TEAMS[prefs.cpu]); this.clearFigs(); this.setField(); this.setBatter(); this.cast();
     this.stadium.drawBoard(null); this.stadium.focus(-41, 0, 46); this.camMode = 'menu'; this.cut = true;
   }
   cast() { // three of your players up front: the smallest, the heaviest and the tallest
@@ -79,7 +83,7 @@ class Match {
   start(o) { // o: the agreed settings of an online game
     save(); audio.unlock();
     if (!o) { const you = TEAMS[prefs.you], cpu = TEAMS[prefs.cpu], h = prefs.side === 'bat' ? 0 : 1; o = { teams: h ? [cpu, you] : [you, cpu], you: h, two: prefs.mode === 'versus', level: prefs.level, innings: prefs.innings }; }
-    this.you = o.you; this.two = !!o.two; this.net = o.net || null; this.level = LEVELS[o.level]; this.g = new Game({ away: o.teams[0], home: o.teams[1], innings: o.innings }); this.stadium.crowd.wear(o.teams[1]); ui.net('');
+    this.you = o.you; this.two = !!o.two; this.net = o.net || null; this.level = LEVELS[o.level]; this.g = new Game({ away: o.teams[0], home: o.teams[1], innings: o.innings }); this.stadium.dress(o.teams[1]); ui.net('');
     this.clearFigs(); this.timers = []; this.jogs = this.jump = this.buntAt = this.plan = null; this.paused = false; this.last = null; document.getElementById('btn-pause').textContent = this.net ? 'Menu' : 'Pause'; this.expected = 91; this.seen = { bat: 0, pitch: 0 };
     document.getElementById('menu').hidden = true; ui.show(true); audio.sfx.organ(0); const go = () => { ui.call('Play ball', '', 1.6); this.next(true); };
     if (this.two) { this.phase = 'dead'; this.jogs = this.jump = null; ui.score(this.g); this.seats('Two players, one screen', go); } else go();
@@ -127,7 +131,7 @@ class Match {
 
   // ---- Between pitches -----------------------------------------------------
   next(first) {
-    const g = this.g; this.play = null; this.pitch = null; this.swing = null; this.trailPts.length = 0; this.drop.visible = this.who.visible = false; this.jump = null; this.wantSteal = null; this.bunting = this.crossed = false; this.squareT = 0; this.runT = 0; this.net?.step();
+    const g = this.g; this.settle(); this.stadium.fireworks.stop(); this.play = null; this.pitch = null; this.swing = null; this.trailPts.length = 0; this.drop.visible = this.who.visible = false; this.jump = null; this.wantSteal = null; this.bunting = this.crossed = false; this.squareT = 0; this.runT = 0; this.net?.step();
     if (g.over) return this.finish();
     if (g.sideOver) return this.sideChange();
     if (!this.humanField && !this.net && fatigue(g.pitcher) > 0.5) { const i = g.field.pitchers.findIndex((p) => !p.used); if (i > 0) { g.changePitcher(1 - g.half, i); ui.call('Pitching change', `${g.pitcher.name} comes in`); } }
@@ -300,7 +304,7 @@ class Match {
   }
   hideLive() { this.zone.visible = this.cursor.visible = this.target.visible = this.mark.visible = this.spot.visible = false; canvas.classList.remove('aim'); }
   liveView() {
-    this.camMode = 'live'; this.camT = 0; this.cut = this.moundView; this.stadium.focus(0, -140, 235); this.ump.root.visible = true; ui.want(0);
+    this.camMode = 'live'; this.camT = 0; this.cut = this.moundView; this.opening = true; ui.want(0);
     ui.mode(this.humanField && 'fielding', this.humanBats && 'running', this.two && 'two');
   }
   endSteal() {
@@ -317,8 +321,15 @@ class Match {
   }
 
   // ---- Ball in play --------------------------------------------------------
+  // The exact frame the ball meets the bat. The sound, the freeze and the zoom
+  // all start here, with the bat drawn on the ball.
+  impact(c) {
+    if (c.bunt) sfx.tick(); else sfx.bat(c.q, c.ev); if (c.tip) sfx.tick();
+    this.stop = hitStop(c); this.sinceHit = 0; this.zoomBy = calm.matches ? 0 : zoomSize(c); if (!this.stop) return;
+    const p = this.pitch; this.meet.set(p.tx, p.ty, PLATE_Z + 0.1); this.ball.position.copy(this.meet); if (this.bfig.clip) this.bfig.ct = SWING_CONTACT;
+  }
   goLive(c) {
-    const g = this.g; if (c.bunt) sfx.tick(); else sfx.bat(c.q); if (c.tip) sfx.tick();
+    const g = this.g; this.impact(c); this.shot = shotKind(c); this.land = landing(c.traj); if (this.level.arc) this.arc.draw(c.traj);
     this.phase = 'live'; this.phaseT = 0; this.acc = 0; this.hitInfo = c; this.hideLive();
     this.play = this.makePlay({ traj: c.traj, runners: g.bases, batter: g.batter, bunt: !!c.bunt, jump: this.jump, shift: this.bunting ? chargeIn(this.squareT) : {} }); this.jump = null;
     for (const r of this.play.runners) r.fig = r === this.play.batter ? this.bfig : this.rfig[r.start - 1];
@@ -334,7 +345,7 @@ class Match {
     if (this.follows) { this.net.move(this.moveVec()); p.step(dt); }
     else { p.move = this.humanField ? this.moveVec() : this.net ? this.net.rem.move : null; this.acc += dt; while (this.acc >= TICK && !p.over) { p.step(TICK); this.acc -= TICK; } this.net?.stream(p); }
     for (const e of p.events.splice(0)) this.onEvent(e);
-    this.syncPlay(dt); ui.runners(p);
+    this.syncPlay(dt); ui.runners(p); if (this.stop > 0) this.ball.position.copy(this.meet);
     if (!p.wantBase) ui.want(0);
     if (p.over && this.phase === 'live') this.endPlay();
   }
@@ -350,7 +361,7 @@ class Match {
       case 'error': ui.call('Error', e.wild ? 'The throw gets away' : `${e.f.player.name} can’t handle it`, 1.1); break;
       case 'deflect': sfx.tick(); break;
       case 'score': this.mood(!mine, 0.7); break;
-      case 'homer': this.mood(!mine, 1); break;
+      case 'homer': this.mood(!mine, 1); if (this.humanBats || this.auto) this.stadium.celebrate(this.g.teams[this.g.half].info, sfx.firework); break;
     }
   }
   syncPlay(dt) {
@@ -410,7 +421,10 @@ class Match {
   // ---- Every frame ---------------------------------------------------------
   frame(dt) {
     if (this.paused) return this.draw();
-    this.phaseT = (this.phaseT || 0) + dt; ui.tick(dt); this.net?.tick(dt);
+    ui.tick(dt); this.net?.tick(dt); this.sinceHit += dt;
+    // Hit-stop: the game's own clock waits, to the millisecond at any frame rate. Everything after this line runs late, never differently.
+    const real = dt; if (this.stop > 0) { const held = Math.min(dt, this.stop); this.stop = this.stop - held < 1e-6 ? 0 : this.stop - held; dt -= held; }
+    this.phaseT = (this.phaseT || 0) + dt; const before = this.phase;
     for (const t of [...this.timers]) if ((t.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(t), 1); t.fn(); }
     this.keyAim(dt);
     this.rate = this.phase === 'flight' ? this.flow : 1; if (['set', 'charge', 'windup', 'flight'].includes(this.phase)) { this.stepSigns(dt * this.rate); if (this.bunting) this.holdBat(); }
@@ -420,12 +434,14 @@ class Match {
     else if (this.phase === 'live') this.stepLive(dt);
     else if (this.phase === 'homer') this.stepHomer(dt);
     else if (this.phase === 'dead' && this.play) { for (const f of this.play.fielders) f.vx = f.vz = 0; this.syncPlay(dt); if (this.play.result.kind === 'foul') { const p = this.play; p.tt += dt; if (p.tt * 60 < p.tr0.samples.length) { const q = sampleAt(p.tr0, p.tt); this.ball.position.set(q.x, q.y, q.z); } } }
+    if (this.stop > 0 && before === 'flight') dt = 0; // contact was this frame: draw the swing exactly where it met the ball
+    if (this.arc.on && this.play) { const p = this.play; this.arc.update(p.tt, dt, p.bounced || p.ball.state !== 'loose' || p.traj !== p.tr0 || p.tt > this.arc.time); }
     if (this.jogs) for (const j of this.jogs) { j.s = Math.min(j.to, j.s + (15 * dt) / 90); const q = runnerXZ(j.s), h = j.fig.root.position; j.fig.run = j.s < j.to ? 11 : 0; j.fig.setBase('stand'); j.fig.face(BASES[j.to].x, BASES[j.to].z, dt, 9); h.x += (q.x - h.x) * Math.min(1, dt * 6); h.z += (q.z - h.z) * Math.min(1, dt * 6); }
     if (this.phase === 'set') this.jogs = null;
     if (['set', 'charge', 'windup'].includes(this.phase)) { const P = this.dfig.P; P.handWorld(this.ball.position); }
     for (const f of [...this.figs.values(), this.ump]) if (f.root.visible) f.update(dt);
     if (this.humanBats !== undefined && this.phase !== 'menu') { const c = this.bunting ? buntSize(this.g.batter, this.level) : cursorSize(this.g.batter, this.level, !this.two && this.keys.has('shift')); this.cursor.position.set(this.aim.x, this.aim.y, PLATE_Z); this.cursor.scale.set(c.rx, c.ry, 1); this.target.position.set(this.aim.x, this.aim.y, PLATE_Z); }
-    this.stadium.update(dt); this.camera(dt); this.ballLook(); this.draw();
+    this.stadium.update(real, (innerHeight * this.dpr) / (2 * Math.tan((this.cam.fov * Math.PI) / 360))); this.camera(dt); this.ballLook(); this.draw();
   }
   holdBat() { // the bat follows the hitter's target, or the computer's guess at the ball
     const p = this.pitch, a = this.humanBats ? this.aim : p && this.buntAt ? { x: p.tx + this.buntAt.ex, y: p.ty + this.buntAt.ey } : { x: 0, y: 2.6 };
@@ -452,22 +468,34 @@ class Match {
   }
 
   camera(dt) {
-    const c = this.cam, a = this.aspect, w = this.want || (this.want = { p: V(), l: V(), f: 35 }); let k = 6; this.camT = (this.camT || 0) + dt;
+    if (this.stop > 0 || (!dt && this.camMode === 'live')) return this.lens(); // hold the view during the freeze; only the zoom moves
+    const a = this.aspect, w = this.want || (this.want = { p: V(), l: V(), f: 35, k: 6 }); this.camT = (this.camT || 0) + dt; w.k = 6;
+    if (this.opening) { this.opening = false; this.stadium.focus(0, -140, 235); }
     if (this.camMode === 'menu' || this.camMode === 'crane') {
       this.craneT = (this.craneT || 0) + dt; const s = Math.sin(this.craneT * 0.07);
-      if (this.camMode === 'menu') { w.p.set(-41 + s * 2.2, 5.3, 34); w.l.set(-41.6 + s * 0.6, 4.35, 12.6); w.f = 35; } else { w.p.set(52 - this.craneT * 3, 26 + this.craneT * 1.5, 14); w.l.set(-20, 6, -170); w.f = 40; } k = 50;
-    } else if (this.camMode === 'bat') { w.p.set(0, 7.5, 12.2); w.l.set(0, 2.9, -8); w.f = clamp(37 * Math.max(1, 1.05 / a), 20, 62); k = 8; }
+      if (this.camMode === 'menu') { w.p.set(-41 + s * 2.2, 5.3, 34); w.l.set(-41.6 + s * 0.6, 4.35, 12.6); w.f = 35; } else { w.p.set(52 - this.craneT * 3, 26 + this.craneT * 1.5, 14); w.l.set(-20, 6, -170); w.f = 40; } w.k = 50;
+    } else if (this.camMode === 'bat') { w.p.set(0, 7.5, 12.2); w.l.set(0, 2.9, -8); w.f = clamp(37 * Math.max(1, 1.05 / a), 20, 62); w.k = 8; }
     else if (this.camMode === 'pitch') { w.p.set(-38, 25, -330); w.l.set(0.7, 2.75, 0); w.f = 2 * Math.atan(Math.max(7.6, 9.8 / a) / 332) * 57.3; }
     else {
-      const b = this.ball.position, homer = this.phase === 'homer';
-      if (homer && this.camT > 2.6) { const r = this.play.batter.fig.root.position; if (!this.trot) { this.trot = true; this.cut = true; } w.p.set(r.x * 0.55 + 6, 7, r.z * 0.55 + 14); w.l.set(r.x, 3.6, r.z); w.f = clamp(2 * Math.atan(7.5 / w.p.distanceTo(w.l)) * 57.3, 9, 40) * Math.max(1, 0.9 / a); k = 7; }
-      else {
-        const d = Math.hypot(b.x, b.z - 60); w.p.set(b.x * 0.16, 34 + Math.min(20, d * 0.05), 62 - Math.max(0, d - 150) * 0.1); w.l.set(b.x * 0.92, Math.max(2, b.y * 0.62), Math.min(-22, b.z * 0.93)); w.f = clamp(50 - d * 0.088, 17, 48) * Math.max(1, 1.2 / a); k = this.camT < 0.6 && !this.humanField ? 3.2 : 4.5;
-      }
+      const p = this.play, homer = this.phase === 'homer', show = homer && this.stadium.fireworks.mesh.visible;
+      if (homer && this.camT > (show ? 3.4 : 2.6)) { const r = p.batter.fig.root.position; if (!this.trot) { this.trot = true; this.cut = true; } w.p.set(r.x * 0.55 + 6, 7, r.z * 0.55 + 14); w.l.set(r.x, 3.6, r.z); w.f = clamp(2 * Math.atan(7.5 / w.p.distanceTo(w.l)) * 57.3, 9, 40) * Math.max(1, 0.9 / a); w.k = 7; }
+      else if (show && this.camT > 0.4) { w.p.set(this.land.x * 0.12, 32, 62); w.l.set(this.land.x * 0.45, 92, -430); w.f = 36 * Math.max(1, 1.2 / a); w.k = 2.6; } // up to the fireworks
+      else { const air = homer || (p && !p.bounced && p.traj === p.tr0 && p.ball.state === 'loose'); frameShot(this.shot, this.ball.position, air ? this.land : null, a, w); if (this.camT < 0.6 && !this.humanField) w.k = Math.min(w.k, 3.6); }
     }
     if (this.camMode !== 'live') this.trot = false;
-    if (this.cut) { this.pos.copy(w.p); this.look.copy(w.l); c.fov = w.f; this.cut = false; }
-    const e = 1 - Math.exp(-k * dt); this.pos.lerp(w.p, e); this.look.lerp(w.l, e); c.fov += (w.f - c.fov) * e; c.position.copy(this.pos); c.lookAt(this.look);
+    const m = this.moving;
+    if (this.cut) { // a short fade from dark softens the jump, except when the ball has just been hit
+      if (!calm.matches && this.camMode !== 'menu' && this.pos.distanceTo(w.p) > 4 && (this.camMode !== 'live' || this.trot)) dip.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
+      this.pos.copy(w.p); this.look.copy(w.l); this.fov = w.f; m.p.set(0, 0, 0); m.l.set(0, 0, 0); m.f = 0; this.cut = false;
+    }
+    const q = this.one || (this.one = { x: 0, v: 0 }), go = (x, v, goal) => { q.x = x; q.v = v; spring(q, goal, w.k, dt); };
+    for (const n of ['x', 'y', 'z']) { go(this.pos[n], m.p[n], w.p[n]); this.pos[n] = q.x; m.p[n] = q.v; go(this.look[n], m.l[n], w.l[n]); this.look[n] = q.x; m.l[n] = q.v; }
+    go(this.fov, m.f, w.f); this.fov = q.x; m.f = q.v;
+    if (this.camMode === 'live' && !this.ump.root.visible && this.pos.z > 20) this.ump.root.visible = true; // once the camera is behind him
+    this.lens();
+  }
+  lens() {
+    const c = this.cam; c.fov = this.fov * (1 - this.zoomBy * zoomAt(this.sinceHit)); c.position.copy(this.pos); c.lookAt(this.look);
     const off = this.camMode === 'menu' && innerWidth > 900 ? -Math.min(560, innerWidth) / 2 : 0;
     if (off) c.setViewOffset(innerWidth, innerHeight, off, 0, innerWidth, innerHeight); else c.clearViewOffset(); // also updates the projection
   }

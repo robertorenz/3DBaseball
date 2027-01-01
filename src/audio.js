@@ -28,7 +28,16 @@ function tone(freq, t, g, { type = 'sine', delay = 0, slide = 1 } = {}) {
   o.connect(a).connect(master); o.start(n); o.stop(n + t + 0.02);
 }
 export const sfx = {
-  bat(q = 0.6) { burst({ f: 1900 + q * 900, q: 1.6, t: 0.07 + q * 0.05, g: 1.1 + q }); tone(880 + q * 260, 0.09, 0.4 + q * 0.3, { type: 'triangle', slide: 0.6 }); tone(190, 0.08, 0.35, { slide: 0.6 }); },
+  // The crack of the bat. q: how cleanly it was hit (0..1); ev: mph off the bat.
+  // Harder hits add weight underneath and come back off the far stands.
+  bat(q = 0.6, ev = 85) {
+    const h = Math.min(1, Math.max(0, (ev - 65) / 45));
+    burst({ f: 5200, q: 0.7, t: 0.018, g: 0.9 + h * 0.9 }); // the click of first touch
+    burst({ f: 1900 + q * 900, q: 1.6, t: 0.07 + q * 0.05, g: 1.1 + q }); tone(880 + q * 260, 0.09, 0.4 + q * 0.3, { type: 'triangle', slide: 0.6 });
+    tone(190 - h * 75, 0.08 + h * 0.09, 0.35 + h * 0.65, { slide: 0.55 });
+    if (h > 0.5) for (const [delay, g] of [[0.13, 0.3], [0.24, 0.14]]) burst({ f: 1300, q: 1.1, t: 0.09, g: g * h, delay });
+  },
+  firework() { burst({ f: 120, q: 0.7, t: 0.55, g: 1.5, type: 'lowpass' }); burst({ f: 2600, q: 0.6, t: 0.5, g: 0.09, delay: 0.12 }); },
   tick() { burst({ f: 3200, q: 3, t: 0.04, g: 0.8 }); },
   glove() { burst({ f: 420, q: 0.9, t: 0.11, g: 2.2, type: 'lowpass' }); burst({ f: 1500, q: 1, t: 0.035, g: 0.7 }); },
   swish() { burst({ f: 900, q: 0.8, t: 0.16, g: 0.35 }); },
